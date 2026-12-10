@@ -1,0 +1,4 @@
+lineItem/UsageStartDate,lineItem/UsageAccountId,ProductCode,lineItem/ProductCode,lineItem/UsageAmount,lineItem/UnblendedCost,lineItem/CurrencyCode
+2026-12-01,111122223333,AmazonEC2,AmazonEC2,24.0,5000.00,INR
+2026-12-01,111122223333,AmazonRDS,AmazonRDS,24.0,3000.00,INR
+2026-12-01,111122223333,AmazonS3,AmazonS3,500.0,2000.00,INR

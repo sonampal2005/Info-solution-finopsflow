@@ -1,0 +1,37 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+.pytest_cache/
+
+# Environment & Secrets
+.env
+.env.local
+config/settings.yaml
+
+# Data & Databases (keep folder structure via .gitkeep, ignore large datasets)
+data/raw/*/*
+!data/raw/*/.gitkeep
+data/standardized/*
+!data/standardized/.gitkeep
+*.parquet
+*.duckdb
+*.duckdb.wal
+
+# dbt
+dbt/target/
+dbt/dbt_packages/
+dbt/logs/
+
+# Node / React Dashboard
+dashboard/frontend/node_modules/
+dashboard/frontend/dist/
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

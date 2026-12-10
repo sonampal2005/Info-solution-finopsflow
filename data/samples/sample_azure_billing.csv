@@ -1,0 +1,3 @@
+Date,SubscriptionId,MeterCategory,ServiceName,Quantity,CostInBillingCurrency,BillingCurrency
+2026-12-01,sub-prod-001,Virtual Machines,Virtual Machines,24.0,3500.00,INR
+2026-12-01,sub-prod-001,Storage,Blob Storage,400.0,1200.00,INR
