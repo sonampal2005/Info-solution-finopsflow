@@ -1,40 +1,78 @@
 # FinOpsFlow — Cloud Cost Intelligence & Unit Economics Engine
 
-> **Status:** Initial repository skeleton with placeholder (dummy) stubs. Modules will be replaced incrementally following the 4-week development roadmap.
+FinOpsFlow is a cloud financial intelligence platform that transforms raw multi-cloud billing records (AWS CUR, Azure Billing, GCP Billing) into standardized **FOCUS 1.0** datasets, processes millions of records in **DuckDB / ClickHouse**, models **Unit Economics** with **dbt**, detects spending anomalies using **Isolation Forest**, and presents insights in a **React** dashboard.
 
-## Overview
+---
 
-FinOpsFlow transforms raw multi-cloud billing datasets (AWS CUR, Azure Billing, GCP Billing) into standardized **FOCUS 1.0** financial records, stores them in a columnar **OLAP database (DuckDB / ClickHouse)**, models **Unit Economics** with **dbt**, detects spending anomalies using **Isolation Forest**, and visualizes insights in a financial analytics dashboard.
+## Project Objectives
 
-## Project Structure
+1. Ingest and validate raw AWS and Azure cloud billing datasets.
+2. Standardize multi-cloud billing records using **FOCUS 1.0**.
+3. Store and analyze billing data in **DuckDB** (and **ClickHouse** for large-scale benchmarks).
+4. Transform financial and business activity data using **dbt**.
+5. Calculate **Unit Economics** (e.g., Cost per Active User, Cost per API Request).
+6. Detect unexpected cost spikes using **Scikit-learn Isolation Forest**.
+7. Deliver interactive financial visualizations (Sankey, Waterfall, Trends, Anomalies) via **React** and **FastAPI**.
+
+---
+
+## Technology Stack
+
+- **Data Processing:** Python 3.12, Pandas, NumPy, Apache Arrow (`pyarrow`), CSV, Parquet
+- **Standardization:** FOCUS 1.0
+- **OLAP Database:** DuckDB (initial), ClickHouse (performance testing)
+- **Transformations:** dbt
+- **Backend API:** FastAPI, Uvicorn, Pydantic, `python-multipart`, `python-dotenv`
+- **Machine Learning:** Scikit-learn (Isolation Forest)
+- **Frontend:** React (Sankey & Waterfall charts)
+
+---
+
+## Project Folder Structure
 
 ```text
 Infotect-finopsflow/
-├── config/                  # App, database, and webhook configuration templates
+├── backend/            # FastAPI backend server, routes, schemas, and query layer
+├── data-engine/        # Billing ingestion, validation, Parquet conversion, FOCUS 1.0 engine
+├── analytics/          # DuckDB/ClickHouse schemas, dbt SQL models, Unit Economics
+├── ml-engine/          # Isolation Forest anomaly detection & alert triggers
+├── frontend/           # React financial analytics dashboard
 ├── data/
-│   ├── raw/                 # Raw vendor billing & telemetry files (ignored in Git)
-│   ├── standardized/        # FOCUS 1.0 standardized Parquet outputs
-│   └── samples/             # Small dummy sample datasets for development
-├── src/
-│   ├── ingestion/           # Week 1: Raw CSV/Parquet readers & validation
-│   ├── focus/               # Week 2: FOCUS 1.0 standardization engine
-│   ├── warehouse/           # Week 1-2: DuckDB / ClickHouse loaders & queries
-│   ├── unit_economics/      # Week 3: Cost allocation & DAU/API unit metrics
-│   ├── anomaly_detection/   # Week 4: Scikit-learn Isolation Forest & webhooks
-│   └── api/                 # FastAPI backend serving dashboard metrics
-├── dbt/                     # SQL transformation models (staging, intermediate, marts)
-├── dashboard/
-│   ├── frontend/            # React dashboard (KPIs, Sankey, Waterfall, Anomalies)
-│   └── superset/            # Optional Apache Superset configuration
-├── scripts/                 # Benchmark & pipeline runner scripts
-├── tests/                   # Unit & integration tests
-└── docs/                    # Architecture, FOCUS mapping & methodology docs
+│   ├── raw/            # Untouched raw cloud billing (aws, azure, gcp) & telemetry
+│   ├── processed/      # Intermediate cleaned/validated Parquet files
+│   ├── standardized/   # Final FOCUS 1.0 standardized Parquet datasets
+│   └── samples/        # Small sample CSVs for local development & testing
+├── docs/               # Architecture, FOCUS mappings, setup & allocation docs
+├── requirements.txt    # Python dependencies
+├── README.md
+└── .gitignore
 ```
 
-## Planned Tech Stack
+---
 
-- **Data Engineering:** Python, Pandas, PyArrow (Apache Arrow), Parquet, FOCUS 1.0
-- **OLAP Warehouse:** DuckDB (local dev) & ClickHouse (10M-row benchmark)
-- **Transformations:** dbt (`dbt-core`, `dbt-duckdb`, `dbt-clickhouse`)
-- **Machine Learning & Alerts:** Scikit-learn (Isolation Forest), Webhooks
-- **API & Dashboard:** FastAPI, React (Sankey & Waterfall visualizations) / Apache Superset
+## Setup Instructions (Windows + VS Code PowerShell)
+
+1. **Create a Python virtual environment** (first time only):
+   ```powershell
+   py -3.12 -m venv .venv
+   ```
+
+2. **Activate the virtual environment:**
+   ```powershell
+   .\.venv\Scripts\Activate.ps1
+   ```
+   *(If PowerShell blocks execution, run once: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`)*
+
+3. **Verify Python & pip inside `(.venv)`:**
+   ```powershell
+   python --version
+   pip --version
+   ```
+
+4. **Install Day 1 dependencies:**
+   ```powershell
+   python -m pip install --upgrade pip
+   pip install -r requirements.txt
+   ```
+
+For system design and pipeline details, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
