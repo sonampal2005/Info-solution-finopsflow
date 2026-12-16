@@ -76,48 +76,43 @@ def _resolve_output_path(
     return target
 
 
-def process_billing_file(
+def process_validated_dataframe(
+    valid_df: pd.DataFrame,
+    provider_name: str,
     source_file: str | Path,
+    source_records: int,
+    invalid_records: int,
+    validation_status: str,
     output_dir: str | Path = DEFAULT_PROCESSED_DIR,
-    provider_name: str | None = None,
     drop_exact_duplicates: bool = False,
     compression: str = "snappy",
 ) -> ProcessingMetadata:
     """
-    Execute the full Day 3 -> Day 4 -> Day 5 pipeline for one raw billing file.
+    Clean, deduplicate, normalize, and write a validated DataFrame to Parquet.
 
-    Steps:
-      1. Ingest and validate raw billing records (`validate_billing_file`).
-      2. Clean strings, permitted nulls, and dates (`clean_billing_data`).
-      3. Detect duplicates without dropping legitimate repeated usage (`detect_duplicates`).
-      4. Enforce strict Arrow-compatible dtypes (`normalize_types`).
-      5. Write compressed Parquet to `data/processed/` and verify by re-reading.
+    Shared helper reused by both `process_billing_file()` and `pipeline.py`
+    so post-validation logic is never duplicated.
     """
     src_path = Path(source_file)
     out_dir = Path(output_dir)
+    out_path = _resolve_output_path(provider_name, src_path, out_dir)
 
-    validation_out = validate_billing_file(src_path, provider_name=provider_name)
-    resolved_provider = validation_out.report.provider_name
-    out_path = _resolve_output_path(resolved_provider, src_path, out_dir)
-
-    if validation_out.valid_df.empty:
+    if valid_df.empty:
         raise ValueError(
             f"No valid records available to process from '{src_path}' "
-            f"(status={validation_out.report.validation_status})"
+            f"(status={validation_status})"
         )
 
-    cost_col = PROVIDER_CLEANING_CONFIG[resolved_provider]["cost_column"]
-    source_total_cost = float(
-        pd.to_numeric(validation_out.valid_df[cost_col], errors="raise").sum()
-    )
+    cost_col = PROVIDER_CLEANING_CONFIG[provider_name]["cost_column"]
+    source_total_cost = float(pd.to_numeric(valid_df[cost_col], errors="raise").sum())
 
-    cleaned = clean_billing_data(validation_out.valid_df, resolved_provider)
+    cleaned = clean_billing_data(valid_df, provider_name)
     dup_report = detect_duplicates(
         cleaned.cleaned_df,
-        resolved_provider,
+        provider_name,
         drop_exact_duplicates=drop_exact_duplicates,
     )
-    normalized = normalize_types(dup_report.output_df, resolved_provider, strict=True)
+    normalized = normalize_types(dup_report.output_df, provider_name, strict=True)
 
     write_res = write_parquet_file(
         normalized.normalized_df,
@@ -132,18 +127,18 @@ def process_billing_file(
         pd.to_numeric(readback.dataframe[cost_col], errors="raise").sum()
     )
 
-    counts_match = validation_out.report.total_records == readback.total_records
+    counts_match = source_records == readback.total_records
     totals_match = math.isclose(
         source_total_cost, processed_total_cost, rel_tol=1e-9, abs_tol=1e-6
     )
 
     return ProcessingMetadata(
-        provider_name=resolved_provider,
+        provider_name=provider_name,
         source_file=str(src_path),
         output_file=str(out_dir / out_path.name),
-        source_records=validation_out.report.total_records,
-        valid_records=validation_out.report.valid_records,
-        invalid_records=validation_out.report.invalid_records,
+        source_records=source_records,
+        valid_records=len(valid_df),
+        invalid_records=invalid_records,
         processed_records=readback.total_records,
         record_counts_match=counts_match,
         source_total_cost=round(source_total_cost, 2),
@@ -153,8 +148,37 @@ def process_billing_file(
         arrow_schema=write_res.arrow_schema,
         exact_duplicates_detected=dup_report.exact_duplicate_count,
         duplicates_removed=dup_report.duplicates_removed,
-        validation_status=validation_out.report.validation_status,
+        validation_status=validation_status,
         processing_status="success" if totals_match else "failed_verification",
+    )
+
+
+def process_billing_file(
+    source_file: str | Path,
+    output_dir: str | Path = DEFAULT_PROCESSED_DIR,
+    provider_name: str | None = None,
+    drop_exact_duplicates: bool = False,
+    compression: str = "snappy",
+) -> ProcessingMetadata:
+    """
+    Execute the full Day 3 -> Day 4 -> Day 5 pipeline for one raw billing file.
+
+    Steps:
+      1. Ingest and validate raw billing records (`validate_billing_file`).
+      2. Clean, deduplicate, normalize, write Parquet, and verify via `process_validated_dataframe`.
+    """
+    src_path = Path(source_file)
+    validation_out = validate_billing_file(src_path, provider_name=provider_name)
+    return process_validated_dataframe(
+        valid_df=validation_out.valid_df,
+        provider_name=validation_out.report.provider_name,
+        source_file=src_path,
+        source_records=validation_out.report.total_records,
+        invalid_records=validation_out.report.invalid_records,
+        validation_status=validation_out.report.validation_status,
+        output_dir=output_dir,
+        drop_exact_duplicates=drop_exact_duplicates,
+        compression=compression,
     )
 
 
