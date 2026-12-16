@@ -1,30 +1,17 @@
 # FinOpsFlow — Cloud Cost Intelligence & Unit Economics Engine
 
-FinOpsFlow is a cloud financial intelligence platform that transforms raw multi-cloud billing records (AWS CUR, Azure Billing, GCP Billing) into standardized **FOCUS 1.0** datasets, processes millions of records in **DuckDB / ClickHouse**, models **Unit Economics** with **dbt**, detects spending anomalies using **Isolation Forest**, and presents insights in a **React** dashboard.
+FinOpsFlow is a cloud financial intelligence platform that ingests multi-cloud billing exports (AWS CUR, Azure Billing), validates and cleans financial records into compressed Parquet storage, analyzes spend in **DuckDB** (and **ClickHouse** at scale), standardizes schemas with **FOCUS 1.0**, models **Unit Economics** with **dbt**, detects anomalies with **Isolation Forest**, and presents insights in a **React** dashboard.
 
 ---
 
-## Project Objectives
+## Week 1 Status (Completed)
 
-1. Ingest and validate raw AWS and Azure cloud billing datasets.
-2. Standardize multi-cloud billing records using **FOCUS 1.0**.
-3. Store and analyze billing data in **DuckDB** (and **ClickHouse** for large-scale benchmarks).
-4. Transform financial and business activity data using **dbt**.
-5. Calculate **Unit Economics** (e.g., Cost per Active User, Cost per API Request).
-6. Detect unexpected cost spikes using **Scikit-learn Isolation Forest**.
-7. Deliver interactive financial visualizations (Sankey, Waterfall, Trends, Anomalies) via **React** and **FastAPI**.
-
----
-
-## Technology Stack
-
-- **Data Processing:** Python 3.12, Pandas, NumPy, Apache Arrow (`pyarrow`), CSV, Parquet
-- **Standardization:** FOCUS 1.0
-- **OLAP Database:** DuckDB (initial), ClickHouse (performance testing)
-- **Transformations:** dbt
-- **Backend API:** FastAPI, Uvicorn, Pydantic, `python-multipart`, `python-dotenv`
-- **Machine Learning:** Scikit-learn (Isolation Forest)
-- **Frontend:** React (Sankey & Waterfall charts)
+- **Days 1–2:** Virtual environment, core dependencies, clean 28-day structure, synthetic AWS (`84` rows) & Azure (`70` rows) datasets, Pandas EDA, and schema documentation ([docs/BILLING_DATASETS.md](docs/BILLING_DATASETS.md)).
+- **Day 3 (`data-engine/ingestion/`):** CSV & PyArrow Parquet readers, format detection, chunked CSV / Arrow `RecordBatch` streaming, and 8-field `IngestionSummary`.
+- **Day 4 (`data-engine/validation/`):** Provider-aware schema, null (`reject`/`review`/`handle`), cost (distinguishing credits from unusual negatives), and UTC date validation with row quarantine.
+- **Day 5 (`data-engine/processing/`):** String/null cleaning, duplicate auditing (preserving legitimate repeated usage), strict Arrow dtype normalization, and Snappy Parquet output in `data/processed/`.
+- **Day 6 (`data-engine/database/`):** Context-managed DuckDB (`data/finops.duckdb`), Parquet table loader, currency-aware analytical SQL, `EXPLAIN ANALYZE` profiling, and timed query executor.
+- **Day 7 (`data-engine/pipeline.py`, `benchmark_week1.py`):** Centralized end-to-end pipeline, negative/quarantine tests, and 100k / 10M-row benchmarks.
 
 ---
 
@@ -32,47 +19,78 @@ FinOpsFlow is a cloud financial intelligence platform that transforms raw multi-
 
 ```text
 Infotect-finopsflow/
-├── backend/            # FastAPI backend server, routes, schemas, and query layer
-├── data-engine/        # Billing ingestion, validation, Parquet conversion, FOCUS 1.0 engine
-├── analytics/          # DuckDB/ClickHouse schemas, dbt SQL models, Unit Economics
-├── ml-engine/          # Isolation Forest anomaly detection & alert triggers
-├── frontend/           # React financial analytics dashboard
+├── analytics/          # Planned (Week 2+): dbt SQL models & Unit Economics
+├── backend/            # Planned (Week 3+): FastAPI server & REST endpoints
 ├── data/
-│   ├── raw/            # Untouched raw cloud billing (aws, azure, gcp) & telemetry
-│   ├── processed/      # Intermediate cleaned/validated Parquet files
-│   ├── standardized/   # Final FOCUS 1.0 standardized Parquet datasets
-│   └── samples/        # Small sample CSVs for local development & testing
-├── docs/               # Architecture, FOCUS mappings, setup & allocation docs
-├── requirements.txt    # Python dependencies
+│   ├── raw/            # Untouched raw cloud billing CSVs & telemetry
+│   ├── processed/      # Cleaned Snappy Parquet files + quarantine CSVs
+│   ├── standardized/   # Planned (Week 2): FOCUS 1.0 standardized Parquet
+│   └── samples/        # Minimal Day 0 sample CSVs
+├── data-engine/        # Week 1 pipeline: ingestion, validation, processing, database
+├── docs/               # ARCHITECTURE.md & BILLING_DATASETS.md
+├── frontend/           # Planned (Week 3+): React financial analytics dashboard
+├── ml-engine/          # Planned (Week 4): Isolation Forest anomaly detection
+├── .gitignore
 ├── README.md
-└── .gitignore
+└── requirements.txt
 ```
 
 ---
 
 ## Setup Instructions (Windows + VS Code PowerShell)
 
-1. **Create a Python virtual environment** (first time only):
+1. **Create and activate the virtual environment:**
    ```powershell
    py -3.12 -m venv .venv
-   ```
-
-2. **Activate the virtual environment:**
-   ```powershell
    .\.venv\Scripts\Activate.ps1
    ```
-   *(If PowerShell blocks execution, run once: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`)*
+   *(If PowerShell blocks script execution, run once: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`)*
 
-3. **Verify Python & pip inside `(.venv)`:**
-   ```powershell
-   python --version
-   pip --version
-   ```
-
-4. **Install Day 1 dependencies:**
+2. **Install Week 1 dependencies:**
    ```powershell
    python -m pip install --upgrade pip
    pip install -r requirements.txt
    ```
 
-For system design and pipeline details, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+---
+
+## Running the Week 1 Pipeline & Benchmarks (PowerShell)
+
+1. **Generate sample AWS & Azure raw CSVs (if not already present):**
+   ```powershell
+   python data-engine\generate_sample_billing.py
+   ```
+
+2. **Run the centralized end-to-end pipeline (both AWS + Azure):**
+   ```powershell
+   python data-engine\pipeline.py
+   ```
+
+3. **Run for a single provider:**
+   ```powershell
+   python data-engine\pipeline.py --files data/raw/aws_billing.csv
+   python data-engine\pipeline.py --files data/raw/azure_billing.csv
+   ```
+
+4. **Run automated error-handling tests & 100k / 10M-row benchmarks:**
+   ```powershell
+   python data-engine\benchmark_week1.py
+   ```
+
+---
+
+## Recorded Week 1 Verification & Benchmark Metrics
+
+Observed in `.venv` (`Python 3.12.10`, `DuckDB 2.0.1`, `PyArrow 26.0.1`):
+
+- **Sample Billing Totals (`INR`, Dec 1–14, 2026):**
+  - **AWS:** `84` rows → `332,891.73 INR` (`10,224` bytes Snappy Parquet; Dec 10 `i-0f9e8d7c6b5a43210` spike ratio `2.92x`)
+  - **Azure:** `70` rows → `143,358.66 INR` (`9,151` bytes Snappy Parquet)
+  - **Combined:** `154` rows → `476,250.39 INR` (`69.9%` AWS / `30.1%` Azure)
+- **100,000-Row End-to-End CSV Pipeline:**
+  - `13.84 MB` CSV → `1.75 MB` Snappy Parquet (**`7.92x` compression**)
+  - Total end-to-end runtime: **`6,947.91 ms`** | Peak Python RAM: **`26.37 MB`** | DuckDB summary query: **`13.29 ms`**
+- **10,000,000-Row DuckDB Monthly Aggregation:**
+  - `26.21 MB` Snappy Parquet | Monthly `SUM(UnblendedCost)` `GROUP BY`: **`526.57 ms`** (**`< 1 second` target achieved**)
+
+For full pipeline design details, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).

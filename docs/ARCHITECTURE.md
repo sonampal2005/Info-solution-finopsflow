@@ -1,39 +1,68 @@
-# FinOpsFlow Architecture & Methodology
+# FinOpsFlow Architecture & Week 1 Pipeline Design
 
-> This document outlines the FinOpsFlow system architecture and will be expanded incrementally as each module is built across the 28-day roadmap.
+This document describes the implemented **Week 1 (Days 1–7)** ingestion-to-OLAP data pipeline and outlines how upcoming Week 2–4 layers plug into it.
 
-## High-Level Data Flow
+---
+
+## 1. Week 1 Implemented Architecture (Raw CSV → DuckDB OLAP)
 
 ```text
-Cloud Billing Sources (AWS CUR / Azure / GCP) + Telemetry (DAU / API Calls)
+data/raw/{aws_billing.csv, azure_billing.csv}   (Untouched source files; SHA-256 verified)
         │
         ▼
-  data/raw/                  (Untouched source files)
+[data-engine/ingestion/]
+  ├── file_detector.py      ──► Validates .csv / .parquet; rejects unsupported formats
+  ├── csv_reader.py         ──► Reads CSVs (+ chunk streaming, ID string preservation)
+  ├── parquet_reader.py     ──► Reads Parquet & footer metadata (+ Arrow RecordBatch streaming)
+  └── ingestion_service.py  ──► Auto-detects provider (AWS/Azure) & builds IngestionSummary
         │
         ▼
-  data-engine/               (Ingestion, validation, Parquet -> data/processed/)
+[data-engine/validation/]
+  ├── schema_validator.py   ──► Verifies provider-specific mandatory columns
+  ├── null_validator.py     ──► Classifies nulls into reject / review / handle policies
+  ├── cost_validator.py     ──► Checks numeric costs; separates credits vs unusual negatives
+  ├── date_validator.py     ──► Validates date formats & ranges; normalizes to UTC
+  └── validation_service.py ──► Produces ValidationReport + valid_df + quarantined invalid_df
+        │                       └─► Invalid rows saved to data/processed/quarantine_<provider>.csv
+        ▼
+[data-engine/processing/]
+  ├── cleaner.py            ──► Trims text, uppercases currencies, fills permitted nulls, checks sums
+  ├── duplicate_handler.py  ──► Detects exact duplicates while preserving legitimate repeated usage
+  ├── type_normalizer.py    ──► Enforces datetime64[us, UTC], float64, and string dtypes
+  ├── parquet_writer.py     ──► Writes Snappy-compressed Parquet via PyArrow + round-trip verify
+  └── processing_service.py ──► Outputs data/processed/{aws_billing.parquet, azure_billing.parquet}
         │
         ▼
-  data-engine/               (FOCUS 1.0 standardization -> data/standardized/)
+[data-engine/database/]
+  ├── duckdb_connection.py  ──► Context-managed read-write / read-only connections (Windows lock-safe)
+  ├── table_loader.py       ──► Loads Parquet into data/finops.duckdb (aws_billing, azure_billing)
+  ├── analytics_queries.sql ──► Currency-aware spend, category, top driver & Dec 10 spike SQL
+  └── query_executor.py     ──► Timed named/parameterized query runner & schema inspector
         │
         ▼
-  analytics/                 (DuckDB / ClickHouse OLAP + dbt SQL + Unit Economics)
-        │
-        ├────────────────────────────┐
-        ▼                            ▼
-  ml-engine/                   backend/
-  (Isolation Forest            (FastAPI REST endpoints)
-   + webhook alerts)                 │
-        │                            ▼
-        └────────────────────► frontend/
-                               (React Dashboard: KPIs, Sankey, Waterfall, Anomalies)
+[data-engine/pipeline.py]   ──► Centralized CLI orchestrator returning JSON audit summary
 ```
 
-## Pipeline Layers
+---
 
-1. **Ingestion (`data-engine/` → `data/processed/`):** Read raw AWS CUR, Azure, and GCP billing files plus business telemetry from `data/raw/`, validate schemas, and save intermediate Parquet files while keeping raw sources untouched.
-2. **FOCUS 1.0 Standardization (`data-engine/` → `data/standardized/`):** Map vendor-specific fields (e.g., AWS `lineItem/UnblendedCost` → `EffectiveCost`) into the standardized FOCUS 1.0 schema stored as Parquet.
-3. **OLAP Warehouse & dbt Transformations (`analytics/`):** Load standardized Parquet datasets into DuckDB (and ClickHouse for the 10M-row `< 1s` monthly aggregation benchmark) and build staging, intermediate, and mart SQL models.
-4. **Unit Economics (`analytics/`):** Join standardized cloud spend with Daily Active Users (DAU) and API request telemetry using a documented cost-allocation methodology to compute Cost per Active User and Cost per API Request.
-5. **Anomaly Detection (`ml-engine/`):** Run Scikit-learn Isolation Forest on daily resource cost patterns and trigger webhook alerts on unexpected spend spikes.
-6. **API & Dashboard (`backend/` → `frontend/`):** Expose analytical metrics and anomaly records through FastAPI and visualize them in React (Executive Overview, Sankey spend flow, Waterfall variance, and Anomaly alerts).
+## 2. Week 1 Module Responsibilities
+
+| Package / File | Responsibility |
+|---|---|
+| `data-engine/generate_sample_billing.py` | Generates reproducible 14-day synthetic AWS CUR (`84` rows) & Azure (`70` rows) datasets with a Dec 10 compute spike |
+| `data-engine/explore_billing.py` | Exploratory Pandas diagnostics (shape, columns, dtypes, summary stats, missing values) |
+| `data-engine/ingestion/` | Format validation, CSV/Parquet readers, chunk/batch streaming, provider detection, ingestion summary |
+| `data-engine/validation/` | Provider-aware schema, null, cost, and UTC date validation with non-destructive row quarantine |
+| `data-engine/processing/` | Text/null cleaning, duplicate auditing, Arrow dtype enforcement, Snappy Parquet conversion |
+| `data-engine/database/` | Persistent DuckDB connection management, Parquet loading, currency-aware analytical SQL |
+| `data-engine/pipeline.py` | Single end-to-end CLI entry point connecting all Week 1 modules without duplication |
+| `data-engine/benchmark_week1.py` | Automated negative tests (quarantine, bad extensions, empty files) + 100k/10M-row scale benchmarks |
+
+---
+
+## 3. Planned Week 2–4 Layers (Not Yet Implemented)
+
+1. **FOCUS 1.0 Standardization (`data-engine/` → `data/standardized/`):** Map AWS & Azure schemas into unified FOCUS 1.0 columns (`EffectiveCost`, `ServiceCategory`, `BillingPeriodStart`).
+2. **SQL Transformations & Unit Economics (`analytics/`):** Build dbt staging/intermediate/mart models and join cloud spend with DAU / API telemetry (plus ClickHouse verification).
+3. **Anomaly Detection (`ml-engine/`):** Run Scikit-learn Isolation Forest over daily resource spend and dispatch webhook alerts.
+4. **API & Dashboard (`backend/` → `frontend/`):** Expose metrics via FastAPI and visualize KPIs, Sankey spend flows, Waterfall variance, and anomalies in React.
