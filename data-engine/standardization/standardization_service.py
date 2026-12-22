@@ -17,8 +17,11 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 DATA_ENGINE_DIR = Path(__file__).resolve().parents[1]
-if str(DATA_ENGINE_DIR) not in sys.path:
-    sys.path.insert(0, str(DATA_ENGINE_DIR))
+_data_engine_str = str(DATA_ENGINE_DIR)
+if not sys.path or sys.path[0] != _data_engine_str:
+    if _data_engine_str in sys.path:
+        sys.path.remove(_data_engine_str)
+    sys.path.insert(0, _data_engine_str)
 
 from standardization.mapping_report import (
     ProviderStandardizationReport,
