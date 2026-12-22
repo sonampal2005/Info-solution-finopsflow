@@ -1,0 +1,75 @@
+version: 2
+
+sources:
+  - name: finops_focus
+    description: >
+      Standardized FOCUS 1.0 cloud billing datasets produced by the Day 10-12
+      Python standardization pipeline in Parquet format (Snappy-compressed,
+      decimal128(18, 6) cost precision, UTC timestamps).
+    schema: main
+    config:
+      freshness:
+        warn_after: {count: 7, period: day}
+        error_after: {count: 30, period: day}
+    loaded_at_field: "CAST(ChargePeriodStart AS TIMESTAMP)"
+
+    tables:
+      - name: aws_focus
+        description: >
+          Standardized AWS Cost and Usage Report (CUR) records mapped to the
+          canonical 26-column FOCUS 1.0 schema.
+        meta:
+          external_location: "read_parquet('data/standardized/aws/aws_focus.parquet')"
+        columns:
+          - name: x_SourceRecordId
+            description: "Original AWS lineItem/LineItemId preserved for traceability."
+          - name: ProviderName
+            description: "Cloud provider identifier ('AWS')."
+          - name: BillingAccountId
+            description: "AWS UsageAccountId."
+          - name: ServiceName
+            description: "AWS ProductCode service name."
+          - name: ServiceCategory
+            description: "Mapped FOCUS 1.0 service category."
+          - name: BilledCost
+            description: "Invoiced charge amount in BillingCurrency."
+          - name: EffectiveCost
+            description: "Amortized net charge amount in BillingCurrency."
+
+      - name: azure_focus
+        description: >
+          Standardized Azure cost export records mapped to the canonical
+          26-column FOCUS 1.0 schema.
+        meta:
+          external_location: "read_parquet('data/standardized/azure/azure_focus.parquet')"
+        columns:
+          - name: x_SourceRecordId
+            description: "Deterministic Azure source record key preserved for traceability."
+          - name: ProviderName
+            description: "Cloud provider identifier ('Azure')."
+          - name: BillingAccountId
+            description: "Azure SubscriptionId."
+          - name: ServiceName
+            description: "Azure MeterCategory service name."
+          - name: ServiceCategory
+            description: "Mapped FOCUS 1.0 service category."
+          - name: BilledCost
+            description: "Invoiced charge amount in BillingCurrency."
+          - name: EffectiveCost
+            description: "Amortized net charge amount in BillingCurrency."
+
+      - name: unified_focus
+        description: >
+          Combined multi-cloud FOCUS 1.0 Parquet dataset uniting standardized AWS
+          and Azure billing records under one identical schema.
+        meta:
+          external_location: "read_parquet('data/standardized/unified/unified_focus.parquet')"
+        columns:
+          - name: x_SourceRecordId
+            description: "Provider source record identifier preserved for auditability."
+          - name: ProviderName
+            description: "Cloud provider identifier ('AWS' or 'Azure')."
+          - name: BillingCurrency
+            description: "ISO 4217 billing currency code (e.g., INR)."
+          - name: EffectiveCost
+            description: "Standardized amortized net cost in BillingCurrency."

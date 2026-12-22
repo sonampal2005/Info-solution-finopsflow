@@ -26,6 +26,10 @@ data/standardized/*
 analytics/target/
 analytics/dbt_packages/
 analytics/logs/
+analytics/dbt_project/target/
+analytics/dbt_project/dbt_packages/
+analytics/dbt_project/logs/
+analytics/dbt_project/.user.yml
 
 # Frontend (React)
 frontend/node_modules/

@@ -1,0 +1,23 @@
+name: "finopsflow"
+version: "1.0.0"
+config-version: 2
+
+# Connects to the 'finopsflow' profile in profiles.yml
+profile: "finopsflow"
+
+model-paths: ["models"]
+analysis-paths: ["analyses"]
+test-paths: ["tests"]
+seed-paths: ["seeds"]
+macro-paths: ["macros"]
+snapshot-paths: ["snapshots"]
+
+clean-targets:
+  - "target"
+  - "dbt_packages"
+
+# Default materialization rules per layer
+models:
+  finopsflow:
+    staging:
+      +materialized: view

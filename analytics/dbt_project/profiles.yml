@@ -1,0 +1,12 @@
+finopsflow:
+  target: dev
+  outputs:
+    dev:
+      type: duckdb
+      # Relative to analytics/dbt_project/ -> reuses existing Week 1 DuckDB database
+      path: "../../data/finops.duckdb"
+      schema: analytics
+      threads: 4
+      settings:
+        # Resolve repo-root relative Parquet paths (e.g. data/standardized/...) when dbt runs inside analytics/dbt_project/
+        file_search_path: "../.."
