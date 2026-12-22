@@ -1,0 +1,379 @@
+version: 2
+
+models:
+  - name: stg_aws_billing
+    description: >
+      Staging view over standardized AWS CUR FOCUS 1.0 records. Enforces snake_case
+      column names, UTC calendar helpers, exact DECIMAL(18, 6) financial types,
+      and permitted descriptor null fallbacks without duplicating Python FOCUS mapping.
+    columns:
+      - name: source_record_id
+        description: "Original AWS lineItem/LineItemId primary audit identifier."
+        data_tests:
+          - unique
+          - not_null
+      - name: provider_name
+        description: "Cloud provider identifier ('AWS')."
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['AWS']
+      - name: publisher_name
+        description: "Service publisher name (e.g., 'Amazon Web Services')."
+        data_tests:
+          - not_null
+      - name: billing_account_id
+        description: "AWS UsageAccountId."
+        data_tests:
+          - not_null
+      - name: billing_account_name
+        description: "Account display name or 'Unassigned' when unavailable."
+        data_tests:
+          - not_null
+      - name: billing_period_start
+        description: "Inclusive UTC start of the monthly billing period."
+        data_tests:
+          - not_null
+      - name: billing_period_end
+        description: "Exclusive UTC end of the monthly billing period."
+        data_tests:
+          - not_null
+      - name: charge_period_start
+        description: "Inclusive UTC start of the charge usage window."
+        data_tests:
+          - not_null
+      - name: charge_period_end
+        description: "Exclusive UTC end of the charge usage window."
+        data_tests:
+          - not_null
+      - name: billing_date
+        description: "UTC calendar date derived from charge_period_start."
+        data_tests:
+          - not_null
+      - name: billing_month
+        description: "YYYY-MM billing month derived from charge_period_start."
+        data_tests:
+          - not_null
+      - name: charge_category
+        description: "FOCUS 1.0 charge classification."
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['Usage', 'Purchase', 'Tax', 'Credit', 'Adjustment']
+      - name: service_name
+        description: "AWS service name (e.g., AmazonEC2, AmazonRDS, AmazonS3)."
+        data_tests:
+          - not_null
+      - name: service_category
+        description: "Standardized FOCUS 1.0 functional service category."
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - 'AI and Machine Learning'
+                  - 'Analytics'
+                  - 'Business Applications'
+                  - 'Compute'
+                  - 'Databases'
+                  - 'Developer Tools'
+                  - 'Identity'
+                  - 'Integration'
+                  - 'Internet of Things'
+                  - 'Management and Governance'
+                  - 'Media'
+                  - 'Migration'
+                  - 'Mobile'
+                  - 'Multicloud'
+                  - 'Networking'
+                  - 'Other'
+                  - 'Security'
+                  - 'Storage'
+                  - 'Web'
+      - name: resource_id
+        description: "Cloud resource identifier or 'Unallocated' for account-level charges."
+        data_tests:
+          - not_null
+      - name: resource_type
+        description: "Mapped resource type or 'Unassigned'."
+        data_tests:
+          - not_null
+      - name: billing_currency
+        description: "ISO 4217 billing currency code."
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['INR', 'USD', 'EUR', 'GBP']
+      - name: pricing_currency
+        description: "ISO 4217 pricing currency code."
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['INR', 'USD', 'EUR', 'GBP']
+      - name: billed_cost
+        description: "Invoiced cost amount in billing_currency (DECIMAL(18, 6))."
+        data_tests:
+          - not_null
+      - name: effective_cost
+        description: "Amortized net cost amount in billing_currency (DECIMAL(18, 6))."
+        data_tests:
+          - not_null
+      - name: list_cost
+        description: "Baseline public list cost; NULL preserved when unavailable in source."
+      - name: contracted_cost
+        description: "Contracted rate cost; NULL preserved when unavailable in source."
+
+  - name: stg_azure_billing
+    description: >
+      Staging view over standardized Azure FOCUS 1.0 records. Enforces snake_case
+      column names, UTC calendar helpers, exact DECIMAL(18, 6) financial types,
+      and permitted descriptor null fallbacks.
+    columns:
+      - name: source_record_id
+        description: "Deterministic Azure source record identifier."
+        data_tests:
+          - unique
+          - not_null
+      - name: provider_name
+        description: "Cloud provider identifier ('Azure')."
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['Azure']
+      - name: publisher_name
+        description: "Service publisher name ('Microsoft')."
+        data_tests:
+          - not_null
+      - name: billing_account_id
+        description: "Azure SubscriptionId."
+        data_tests:
+          - not_null
+      - name: billing_account_name
+        description: "Account display name or 'Unassigned' when unavailable."
+        data_tests:
+          - not_null
+      - name: billing_period_start
+        description: "Inclusive UTC start of the monthly billing period."
+        data_tests:
+          - not_null
+      - name: billing_period_end
+        description: "Exclusive UTC end of the monthly billing period."
+        data_tests:
+          - not_null
+      - name: charge_period_start
+        description: "Inclusive UTC start of the charge usage window."
+        data_tests:
+          - not_null
+      - name: charge_period_end
+        description: "Exclusive UTC end of the charge usage window."
+        data_tests:
+          - not_null
+      - name: billing_date
+        description: "UTC calendar date derived from charge_period_start."
+        data_tests:
+          - not_null
+      - name: billing_month
+        description: "YYYY-MM billing month derived from charge_period_start."
+        data_tests:
+          - not_null
+      - name: charge_category
+        description: "FOCUS 1.0 charge classification."
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['Usage', 'Purchase', 'Tax', 'Credit', 'Adjustment']
+      - name: service_name
+        description: "Azure MeterCategory service name."
+        data_tests:
+          - not_null
+      - name: service_category
+        description: "Standardized FOCUS 1.0 functional service category."
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - 'AI and Machine Learning'
+                  - 'Analytics'
+                  - 'Business Applications'
+                  - 'Compute'
+                  - 'Databases'
+                  - 'Developer Tools'
+                  - 'Identity'
+                  - 'Integration'
+                  - 'Internet of Things'
+                  - 'Management and Governance'
+                  - 'Media'
+                  - 'Migration'
+                  - 'Mobile'
+                  - 'Multicloud'
+                  - 'Networking'
+                  - 'Other'
+                  - 'Security'
+                  - 'Storage'
+                  - 'Web'
+      - name: resource_id
+        description: "Azure ResourceId or 'Unallocated' for network/subscription-level charges."
+        data_tests:
+          - not_null
+      - name: resource_type
+        description: "Mapped resource type or 'Unassigned'."
+        data_tests:
+          - not_null
+      - name: billing_currency
+        description: "ISO 4217 billing currency code."
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['INR', 'USD', 'EUR', 'GBP']
+      - name: pricing_currency
+        description: "ISO 4217 pricing currency code."
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['INR', 'USD', 'EUR', 'GBP']
+      - name: billed_cost
+        description: "Invoiced cost amount in billing_currency (DECIMAL(18, 6))."
+        data_tests:
+          - not_null
+      - name: effective_cost
+        description: "Amortized net cost amount in billing_currency (DECIMAL(18, 6))."
+        data_tests:
+          - not_null
+      - name: list_cost
+        description: "Baseline public list cost; NULL preserved when unavailable in source."
+      - name: contracted_cost
+        description: "Contracted rate cost; NULL preserved when unavailable in source."
+
+  - name: stg_focus_billing
+    description: >
+      Unified multi-cloud FOCUS 1.0 staging view combining AWS and Azure records
+      from unified_focus.parquet with consistent column naming, types, and null handling.
+    columns:
+      - name: source_record_id
+        description: "Provider-prefixed source record identifier unique across AWS and Azure."
+        data_tests:
+          - unique
+          - not_null
+      - name: provider_name
+        description: "Standardized cloud provider name."
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['AWS', 'Azure']
+      - name: publisher_name
+        description: "Service publisher name."
+        data_tests:
+          - not_null
+      - name: billing_account_id
+        description: "Cloud billing account or subscription identifier."
+        data_tests:
+          - not_null
+      - name: billing_account_name
+        description: "Account display name or 'Unassigned' when unavailable."
+        data_tests:
+          - not_null
+      - name: billing_period_start
+        description: "Inclusive UTC start of the monthly billing period."
+        data_tests:
+          - not_null
+      - name: billing_period_end
+        description: "Exclusive UTC end of the monthly billing period."
+        data_tests:
+          - not_null
+      - name: charge_period_start
+        description: "Inclusive UTC start of the charge usage window."
+        data_tests:
+          - not_null
+      - name: charge_period_end
+        description: "Exclusive UTC end of the charge usage window."
+        data_tests:
+          - not_null
+      - name: billing_date
+        description: "UTC calendar date derived from charge_period_start."
+        data_tests:
+          - not_null
+      - name: billing_month
+        description: "YYYY-MM billing month derived from charge_period_start."
+        data_tests:
+          - not_null
+      - name: charge_category
+        description: "FOCUS 1.0 charge classification."
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['Usage', 'Purchase', 'Tax', 'Credit', 'Adjustment']
+      - name: service_name
+        description: "Cloud service name."
+        data_tests:
+          - not_null
+      - name: service_category
+        description: "Standardized FOCUS 1.0 functional service category."
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - 'AI and Machine Learning'
+                  - 'Analytics'
+                  - 'Business Applications'
+                  - 'Compute'
+                  - 'Databases'
+                  - 'Developer Tools'
+                  - 'Identity'
+                  - 'Integration'
+                  - 'Internet of Things'
+                  - 'Management and Governance'
+                  - 'Media'
+                  - 'Migration'
+                  - 'Mobile'
+                  - 'Multicloud'
+                  - 'Networking'
+                  - 'Other'
+                  - 'Security'
+                  - 'Storage'
+                  - 'Web'
+      - name: resource_id
+        description: "Cloud resource identifier or 'Unallocated'."
+        data_tests:
+          - not_null
+      - name: resource_type
+        description: "Mapped resource type or 'Unassigned'."
+        data_tests:
+          - not_null
+      - name: billing_currency
+        description: "ISO 4217 billing currency code."
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['INR', 'USD', 'EUR', 'GBP']
+      - name: pricing_currency
+        description: "ISO 4217 pricing currency code."
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['INR', 'USD', 'EUR', 'GBP']
+      - name: billed_cost
+        description: "Invoiced cost amount in billing_currency (DECIMAL(18, 6))."
+        data_tests:
+          - not_null
+      - name: effective_cost
+        description: "Amortized net cost amount in billing_currency (DECIMAL(18, 6))."
+        data_tests:
+          - not_null
+      - name: list_cost
+        description: "Baseline public list cost; NULL preserved when unavailable in source."
+      - name: contracted_cost
+        description: "Contracted rate cost; NULL preserved when unavailable in source."
