@@ -21,3 +21,5 @@ models:
   finopsflow:
     staging:
       +materialized: view
+    marts:
+      +materialized: table

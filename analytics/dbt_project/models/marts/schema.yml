@@ -1,0 +1,371 @@
+version: 2
+
+models:
+  - name: dim_cloud_provider
+    description: "Cloud provider dimension with account, service, currency, and date coverage."
+    columns:
+      - name: provider_id
+        description: "Deterministic MD5 surrogate key for provider_name."
+        data_tests:
+          - unique
+          - not_null
+      - name: provider_name
+        description: "Standardized cloud provider name."
+        data_tests:
+          - unique
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['AWS', 'Azure']
+      - name: primary_publishers
+        description: "Comma-separated distinct publisher names under the provider."
+        data_tests:
+          - not_null
+      - name: billing_account_count
+        description: "Count of distinct billing accounts or subscriptions."
+        data_tests:
+          - not_null
+      - name: distinct_service_count
+        description: "Count of distinct cloud services observed."
+        data_tests:
+          - not_null
+      - name: billing_currencies
+        description: "Comma-separated ISO 4217 billing currencies observed."
+        data_tests:
+          - not_null
+      - name: first_billing_date
+        data_tests:
+          - not_null
+      - name: last_billing_date
+        data_tests:
+          - not_null
+
+  - name: dim_service
+    description: "Cloud service dimension linking provider services to FOCUS 1.0 categories."
+    columns:
+      - name: service_id
+        description: "Deterministic MD5 surrogate key for (provider_name, service_name, service_category)."
+        data_tests:
+          - unique
+          - not_null
+      - name: provider_id
+        description: "Foreign key referencing dim_cloud_provider.provider_id."
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_cloud_provider')
+                field: provider_id
+      - name: provider_name
+        data_tests:
+          - not_null
+      - name: service_name
+        data_tests:
+          - not_null
+      - name: service_category
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - 'AI and Machine Learning'
+                  - 'Analytics'
+                  - 'Business Applications'
+                  - 'Compute'
+                  - 'Databases'
+                  - 'Developer Tools'
+                  - 'Identity'
+                  - 'Integration'
+                  - 'Internet of Things'
+                  - 'Management and Governance'
+                  - 'Media'
+                  - 'Migration'
+                  - 'Mobile'
+                  - 'Multicloud'
+                  - 'Networking'
+                  - 'Other'
+                  - 'Security'
+                  - 'Storage'
+                  - 'Web'
+
+  - name: fct_billing
+    description: "Line-item FOCUS 1.0 billing fact table linked to provider and service dimensions."
+    columns:
+      - name: source_record_id
+        description: "Unique billing line-item lineage key."
+        data_tests:
+          - unique
+          - not_null
+      - name: provider_id
+        description: "Foreign key to dim_cloud_provider."
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_cloud_provider')
+                field: provider_id
+      - name: service_id
+        description: "Foreign key to dim_service."
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_service')
+                field: service_id
+      - name: provider_name
+        data_tests:
+          - not_null
+      - name: billing_account_id
+        data_tests:
+          - not_null
+      - name: billing_date
+        data_tests:
+          - not_null
+      - name: billing_month
+        data_tests:
+          - not_null
+      - name: charge_category
+        data_tests:
+          - not_null
+      - name: service_name
+        data_tests:
+          - not_null
+      - name: service_category
+        data_tests:
+          - not_null
+      - name: resource_id
+        data_tests:
+          - not_null
+      - name: billing_currency
+        data_tests:
+          - not_null
+      - name: pricing_currency
+        data_tests:
+          - not_null
+      - name: billed_cost
+        data_tests:
+          - not_null
+      - name: effective_cost
+        data_tests:
+          - not_null
+
+  - name: fct_daily_cloud_cost
+    description: "Daily expenditure summary aggregated by billing_date, provider_name, and billing_currency."
+    columns:
+      - name: daily_cost_id
+        data_tests:
+          - unique
+          - not_null
+      - name: billing_date
+        data_tests:
+          - not_null
+      - name: billing_month
+        data_tests:
+          - not_null
+      - name: provider_name
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['AWS', 'Azure']
+      - name: billing_currency
+        data_tests:
+          - not_null
+      - name: line_item_count
+        data_tests:
+          - not_null
+      - name: total_billed_cost
+        data_tests:
+          - not_null
+      - name: total_effective_cost
+        data_tests:
+          - not_null
+
+  - name: fct_monthly_cloud_cost
+    description: "Monthly expenditure rollup comparing AWS and Azure spend with currency isolation and MoM trend columns."
+    columns:
+      - name: monthly_cost_id
+        data_tests:
+          - unique
+          - not_null
+      - name: billing_month
+        data_tests:
+          - not_null
+      - name: provider_name
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['AWS', 'Azure']
+      - name: billing_currency
+        data_tests:
+          - not_null
+      - name: active_billing_days
+        data_tests:
+          - not_null
+      - name: line_item_count
+        data_tests:
+          - not_null
+      - name: total_billed_cost
+        data_tests:
+          - not_null
+      - name: total_effective_cost
+        data_tests:
+          - not_null
+      - name: provider_share_pct
+        data_tests:
+          - not_null
+
+  - name: fct_provider_spend
+    description: "Provider-wise expenditure summary grouped by provider and billing_currency."
+    columns:
+      - name: provider_spend_id
+        data_tests:
+          - unique
+          - not_null
+      - name: provider_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_cloud_provider')
+                field: provider_id
+      - name: provider_name
+        data_tests:
+          - not_null
+      - name: billing_currency
+        data_tests:
+          - not_null
+      - name: line_item_count
+        data_tests:
+          - not_null
+      - name: total_billed_cost
+        data_tests:
+          - not_null
+      - name: total_effective_cost
+        data_tests:
+          - not_null
+      - name: pct_of_currency_spend
+        data_tests:
+          - not_null
+
+  - name: fct_service_spend
+    description: "Service-wise expenditure summary grouped by service, provider, category, and billing_currency."
+    columns:
+      - name: service_spend_id
+        data_tests:
+          - unique
+          - not_null
+      - name: service_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_service')
+                field: service_id
+      - name: provider_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_cloud_provider')
+                field: provider_id
+      - name: provider_name
+        data_tests:
+          - not_null
+      - name: service_name
+        data_tests:
+          - not_null
+      - name: service_category
+        data_tests:
+          - not_null
+      - name: billing_currency
+        data_tests:
+          - not_null
+      - name: line_item_count
+        data_tests:
+          - not_null
+      - name: total_billed_cost
+        data_tests:
+          - not_null
+      - name: total_effective_cost
+        data_tests:
+          - not_null
+      - name: pct_of_provider_spend
+        data_tests:
+          - not_null
+
+  - name: fct_service_category_spend
+    description: "Service-category expenditure summary across standardized FOCUS 1.0 categories."
+    columns:
+      - name: category_spend_id
+        data_tests:
+          - unique
+          - not_null
+      - name: provider_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_cloud_provider')
+                field: provider_id
+      - name: provider_name
+        data_tests:
+          - not_null
+      - name: service_category
+        data_tests:
+          - not_null
+      - name: billing_currency
+        data_tests:
+          - not_null
+      - name: line_item_count
+        data_tests:
+          - not_null
+      - name: total_billed_cost
+        data_tests:
+          - not_null
+      - name: total_effective_cost
+        data_tests:
+          - not_null
+      - name: pct_of_provider_spend
+        data_tests:
+          - not_null
+
+  - name: fct_account_spend
+    description: "Account and subscription-wise expenditure summary grouped by provider, account, and billing_currency."
+    columns:
+      - name: account_spend_id
+        data_tests:
+          - unique
+          - not_null
+      - name: provider_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_cloud_provider')
+                field: provider_id
+      - name: provider_name
+        data_tests:
+          - not_null
+      - name: billing_account_id
+        data_tests:
+          - not_null
+      - name: billing_account_name
+        data_tests:
+          - not_null
+      - name: billing_currency
+        data_tests:
+          - not_null
+      - name: line_item_count
+        data_tests:
+          - not_null
+      - name: total_billed_cost
+        data_tests:
+          - not_null
+      - name: total_effective_cost
+        data_tests:
+          - not_null
+      - name: pct_of_provider_spend
+        data_tests:
+          - not_null
