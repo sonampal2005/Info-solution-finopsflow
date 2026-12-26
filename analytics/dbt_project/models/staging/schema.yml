@@ -377,3 +377,88 @@ models:
         description: "Baseline public list cost; NULL preserved when unavailable in source."
       - name: contracted_cost
         description: "Contracted rate cost; NULL preserved when unavailable in source."
+
+  - name: stg_business_activity
+    description: >
+      Staging view over Day 15-16 unified business activity telemetry (users,
+      API requests, and transactions) standardized in DuckDB.
+    columns:
+      - name: activity_record_id
+        description: "Deterministic MD5 surrogate key per date, metric, and segment."
+        data_tests:
+          - unique
+          - not_null
+      - name: activity_date
+        data_tests:
+          - not_null
+      - name: activity_month
+        data_tests:
+          - not_null
+      - name: activity_domain
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['users', 'api_requests', 'transactions']
+      - name: activity_metric
+        data_tests:
+          - not_null
+      - name: metric_value
+        data_tests:
+          - not_null
+      - name: metric_unit
+        data_tests:
+          - not_null
+      - name: environment
+        data_tests:
+          - not_null
+      - name: source_file
+        data_tests:
+          - not_null
+
+  - name: stg_allocated_costs
+    description: >
+      Staging view over Day 16 Business-Unit allocated FOCUS 1.0 records from
+      allocated_focus.parquet.
+    columns:
+      - name: allocation_id
+        description: "Unique deterministic key for each allocated cost split."
+        data_tests:
+          - unique
+          - not_null
+      - name: source_record_id
+        data_tests:
+          - not_null
+      - name: billing_date
+        data_tests:
+          - not_null
+      - name: billing_month
+        data_tests:
+          - not_null
+      - name: provider_name
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['AWS', 'Azure']
+      - name: business_unit
+        data_tests:
+          - not_null
+      - name: allocation_strategy
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['direct_attribution', 'proportional_activity', 'even_split', 'unallocated', 'unallocated_missing_activity']
+      - name: billing_currency
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['INR', 'USD', 'EUR', 'GBP']
+      - name: allocated_billed_cost
+        data_tests:
+          - not_null
+      - name: allocated_effective_cost
+        data_tests:
+          - not_null

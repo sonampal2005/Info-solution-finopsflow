@@ -94,3 +94,24 @@ Defined in code at [activity_schema.py](../data-engine/standardization/schema/ac
 | `segment` | `string` | Yes | Segment detail (`user_tier`, `endpoint`, or `transaction_type`) |
 | `environment` | `string` | No | `'production'`, `'analytics'`, or `'shared'` |
 | `source_file` | `string` | No | Origin CSV file name for lineage |
+
+---
+
+## 6. dbt Unit Economics Models (Day 18)
+
+Implemented inside [analytics/dbt_project/](../analytics/dbt_project/README.md) against `data/finops.duckdb`:
+
+- **Sources (`models/sources.yml` → `finops_unit_economics`):**
+  - `business_activity` (`data/standardized/allocated/business_activity.parquet`)
+  - `allocated_focus` (`data/standardized/allocated/allocated_focus.parquet`)
+- **Staging Views (`models/staging/`):**
+  - `stg_business_activity.sql` (`168` rows) — deterministic `activity_record_id`, standardized dates/domains/metrics.
+  - `stg_allocated_costs.sql` (`196` rows) — typed allocated FOCUS costs (`DECIMAL(18, 6)`), strategies, and Business Units.
+- **Analytical Mart Tables (`models/marts/`):**
+  - `fct_allocated_cloud_cost.sql` (`196` rows) — line-item allocated cost table linked via foreign keys to `fct_billing` and `dim_cloud_provider`.
+  - `fct_business_unit_cost.sql` (`3` rows) — monthly Business-Unit cost rollup (`Data & Analytics 47.05%`, `Core Platform & API 37.54%`, `Commerce & Checkout 15.40%`).
+  - `fct_daily_unit_economics.sql` (`14` rows) — daily unit economics pre-aggregating telemetry before joining to avoid fan-out.
+  - `fct_monthly_unit_economics.sql` (`1` row) — monthly unit economics (`40.554382 INR/user`, `8.765686 INR / 1k API req`, `0.172154 INR/tx`; `cost_per_premium_user = NULL` until tier allocation is supplied).
+- **Quality & Reconciliation (`258` passing dbt tests):**
+  - Schema `unique`, `not_null`, `accepted_values`, and `relationships` tests plus `assert_allocated_cost_reconciliation.sql` and `assert_valid_unit_economics_values.sql`.
+  - Verified `0` discrepancies between dbt DuckDB tables and Day 17 Python outputs (`0.000000` ratio difference across all `14` daily rows and monthly rollup).

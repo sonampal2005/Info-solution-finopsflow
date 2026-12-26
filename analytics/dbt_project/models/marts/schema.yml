@@ -369,3 +369,151 @@ models:
       - name: pct_of_provider_spend
         data_tests:
           - not_null
+
+  - name: fct_allocated_cloud_cost
+    description: "Line-item allocated FOCUS 1.0 costs attributed to Business Units with source and provider foreign keys."
+    columns:
+      - name: allocation_id
+        data_tests:
+          - unique
+          - not_null
+      - name: source_record_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('fct_billing')
+                field: source_record_id
+      - name: provider_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_cloud_provider')
+                field: provider_id
+      - name: billing_date
+        data_tests:
+          - not_null
+      - name: billing_month
+        data_tests:
+          - not_null
+      - name: business_unit
+        data_tests:
+          - not_null
+      - name: allocation_strategy
+        data_tests:
+          - not_null
+      - name: billing_currency
+        data_tests:
+          - not_null
+      - name: allocated_billed_cost
+        data_tests:
+          - not_null
+      - name: allocated_effective_cost
+        data_tests:
+          - not_null
+
+  - name: fct_business_unit_cost
+    description: "Monthly Business-Unit cost rollup comparing direct, shared, and unallocated cloud spend by currency."
+    columns:
+      - name: business_unit_cost_id
+        data_tests:
+          - unique
+          - not_null
+      - name: billing_month
+        data_tests:
+          - not_null
+      - name: business_unit
+        data_tests:
+          - not_null
+      - name: billing_currency
+        data_tests:
+          - not_null
+      - name: total_allocated_billed_cost
+        data_tests:
+          - not_null
+      - name: total_allocated_effective_cost
+        data_tests:
+          - not_null
+      - name: pct_of_monthly_currency_spend
+        data_tests:
+          - not_null
+
+  - name: fct_daily_unit_economics
+    description: "Daily FinOps unit economics joining allocated cloud spend with pre-aggregated daily business activity."
+    columns:
+      - name: daily_unit_econ_id
+        data_tests:
+          - unique
+          - not_null
+      - name: billing_date
+        data_tests:
+          - not_null
+      - name: billing_month
+        data_tests:
+          - not_null
+      - name: billing_currency
+        data_tests:
+          - not_null
+      - name: total_cloud_spending
+        data_tests:
+          - not_null
+      - name: api_allocated_cost
+        data_tests:
+          - not_null
+      - name: transaction_allocated_cost
+        data_tests:
+          - not_null
+      - name: active_users
+        data_tests:
+          - not_null
+      - name: api_requests
+        data_tests:
+          - not_null
+      - name: successful_transactions
+        data_tests:
+          - not_null
+      - name: cost_per_active_user
+        data_tests:
+          - not_null
+      - name: cost_per_api_request
+        data_tests:
+          - not_null
+      - name: cost_per_transaction
+        data_tests:
+          - not_null
+
+  - name: fct_monthly_unit_economics
+    description: "Monthly FinOps unit economics using monthly allocated cost numerators and proper monthly activity denominators."
+    columns:
+      - name: monthly_unit_econ_id
+        data_tests:
+          - unique
+          - not_null
+      - name: billing_month
+        data_tests:
+          - not_null
+      - name: billing_currency
+        data_tests:
+          - not_null
+      - name: total_cloud_spending
+        data_tests:
+          - not_null
+      - name: avg_daily_active_users
+        data_tests:
+          - not_null
+      - name: api_requests
+        data_tests:
+          - not_null
+      - name: successful_transactions
+        data_tests:
+          - not_null
+      - name: cost_per_active_user
+        data_tests:
+          - not_null
+      - name: cost_per_api_request
+        data_tests:
+          - not_null
+      - name: cost_per_transaction
+        data_tests:
+          - not_null
