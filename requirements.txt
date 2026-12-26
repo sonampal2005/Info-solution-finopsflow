@@ -13,6 +13,9 @@ duckdb==2.0.1
 dbt-core==1.12.8
 dbt-duckdb==1.12.0
 
+# Testing
+pytest==9.2.0
+
 # Backend API & Configuration
 fastapi==0.167.0
 uvicorn==0.56.0
