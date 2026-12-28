@@ -11,21 +11,23 @@ import {
 } from "../data/finopsSnapshot";
 import { formatCurrency, formatInteger, formatPercent } from "../utils/formatters";
 
-export default function ProviderAnalysisPage({ filteredDailySpend, providerFilter }) {
-  const aws = PROVIDER_SUMMARY[0];
-  const azure = PROVIDER_SUMMARY[1];
+export default function ProviderAnalysisPage({
+  filteredDailySpend,
+  providerSummary = PROVIDER_SUMMARY,
+  serviceSpend = SERVICE_SPEND,
+  resourceDrivers = RESOURCE_DRIVERS,
+  providerFilter,
+}) {
+  const aws = providerSummary.find((p) => p.provider === "AWS") || PROVIDER_SUMMARY[0];
+  const azure = providerSummary.find((p) => p.provider === "Azure") || PROVIDER_SUMMARY[1];
 
-  const visibleServices = SERVICE_SPEND.filter(
-    (s) => providerFilter === "ALL" || s.provider === providerFilter
-  ).map((s) => ({
+  const visibleServices = serviceSpend.map((s) => ({
     name: `${s.provider}: ${s.serviceName}`,
     totalCost: s.totalCost,
     color: s.provider === "AWS" ? "#f59e0b" : "#2563eb",
   }));
 
-  const visibleResources = RESOURCE_DRIVERS.filter(
-    (r) => providerFilter === "ALL" || r.provider === providerFilter
-  );
+  const visibleResources = resourceDrivers;
 
   return (
     <>
@@ -80,9 +82,7 @@ export default function ProviderAnalysisPage({ filteredDailySpend, providerFilte
       <DataTable
         title="Provider Comparison Summary (analytics.fct_monthly_cloud_cost)"
         subtitle="Explicit currency-isolated multi-cloud comparison"
-        rows={PROVIDER_SUMMARY.filter(
-          (p) => providerFilter === "ALL" || p.provider === providerFilter
-        )}
+        rows={providerSummary}
         rowKey={(r) => r.provider}
         columns={[
           { key: "provider", label: "Provider" },

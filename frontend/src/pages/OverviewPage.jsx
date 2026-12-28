@@ -25,6 +25,8 @@ import {
 export default function OverviewPage({
   filteredDailySpend,
   filteredUnitEconomics,
+  businessUnitCosts = BUSINESS_UNIT_COSTS,
+  serviceSpend = SERVICE_SPEND,
   providerFilter,
 }) {
   const totalAws = filteredDailySpend.reduce((acc, r) => acc + r.awsCost, 0);
@@ -55,9 +57,7 @@ export default function OverviewPage({
   const cpar1k = totalApi > 0 ? (totalApiCost / totalApi) * 1000 : null;
   const cpt = totalTx > 0 ? totalTxCost / totalTx : null;
 
-  const topServices = SERVICE_SPEND.filter(
-    (s) => providerFilter === "ALL" || s.provider === providerFilter
-  ).slice(0, 6);
+  const topServices = serviceSpend.slice(0, 6);
 
   return (
     <>
@@ -115,9 +115,9 @@ export default function OverviewPage({
       <section className="grid-2-wide">
         <SpendTrendChart data={filteredDailySpend} providerFilter={providerFilter} />
         <CategoryBreakdownChart
-          title="Business Unit Allocation (Day 16)"
-          subtitle="Full-period EffectiveCost split across Business Units"
-          data={BUSINESS_UNIT_COSTS.map((b) => ({
+          title="Business Unit Allocation"
+          subtitle="EffectiveCost split across Business Units"
+          data={businessUnitCosts.map((b) => ({
             name: b.businessUnit,
             totalCost: b.totalCost,
             color: b.color,

@@ -1,6 +1,6 @@
 /*
- * Verified FinOpsFlow snapshot exported from DuckDB analytics marts & Day 16-18 pipeline
- * (2026-12-01 to 2026-12-14, INR currency). Ready to be replaced by FastAPI fetches in Week 3+.
+ * Fallback FinOpsFlow snapshot exported from DuckDB analytics marts
+ * (2026-12-01 to 2026-12-14, INR currency) used when the FastAPI backend is offline.
  */
 
 export const FINOPS_METADATA = {

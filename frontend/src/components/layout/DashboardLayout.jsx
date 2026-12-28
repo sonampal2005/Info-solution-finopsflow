@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Menu } from "lucide-react";
+import { Menu, RefreshCw } from "lucide-react";
 import Sidebar from "./Sidebar";
 
 export default function DashboardLayout({
@@ -7,6 +7,9 @@ export default function DashboardLayout({
   onNavigate,
   pageTitle,
   pageSubtitle,
+  apiMode,
+  apiLoading,
+  onRetryApi,
   children,
 }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -38,9 +41,31 @@ export default function DashboardLayout({
           </div>
 
           <div className="topbar-badges">
+            <span
+              className={`badge ${
+                apiMode === "live" ? "badge-success" : "badge-warn"
+              }`}
+            >
+              {apiLoading
+                ? "Syncing DuckDB..."
+                : apiMode === "live"
+                ? "Live FastAPI + DuckDB"
+                : "Offline Snapshot"}
+            </span>
+            {apiMode !== "live" && onRetryApi && (
+              <button
+                type="button"
+                className="btn-reset"
+                onClick={onRetryApi}
+                title="Reconnect to FastAPI backend"
+                style={{ display: "inline-flex", alignItems: "center", gap: "5px" }}
+              >
+                <RefreshCw size={12} /> Retry API
+              </button>
+            )}
             <span className="badge badge-aws">AWS 69.9%</span>
             <span className="badge badge-azure">Azure 30.1%</span>
-            <span className="badge badge-success">Currency: INR</span>
+            <span className="badge">Currency: INR</span>
           </div>
         </header>
 

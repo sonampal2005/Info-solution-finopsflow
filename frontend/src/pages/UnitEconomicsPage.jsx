@@ -11,7 +11,10 @@ import {
   formatUnitCost,
 } from "../utils/formatters";
 
-export default function UnitEconomicsPage({ filteredUnitEconomics }) {
+export default function UnitEconomicsPage({
+  filteredUnitEconomics,
+  businessUnitCosts = BUSINESS_UNIT_COSTS,
+}) {
   const days = filteredUnitEconomics.length || 1;
   const totalCost = filteredUnitEconomics.reduce((a, r) => a + r.totalCost, 0);
   const totalApiCost = filteredUnitEconomics.reduce((a, r) => a + r.apiAllocatedCost, 0);
@@ -32,7 +35,7 @@ export default function UnitEconomicsPage({ filteredUnitEconomics }) {
       <div className="callout-banner callout-info">
         <Info size={18} style={{ flexShrink: 0, marginTop: "2px" }} />
         <div>
-          <strong>Methodology (Days 16–18):</strong> API unit cost uses{" "}
+          <strong>Methodology:</strong> API unit cost uses{" "}
           <code>Core Platform &amp; API</code> allocated spend, Transaction unit cost uses{" "}
           <code>Commerce &amp; Checkout</code>, and monthly Cost per Active User divides
           period spend by <strong>Avg Daily Active Users</strong> (never summing DAU into
@@ -89,8 +92,8 @@ export default function UnitEconomicsPage({ filteredUnitEconomics }) {
         <UnitEconomicsTrendChart data={filteredUnitEconomics} />
         <CategoryBreakdownChart
           title="Direct vs. Shared Business Unit Totals"
-          subtitle="Denominator numerators reconciled to ₹4,76,250.39"
-          data={BUSINESS_UNIT_COSTS.map((b) => ({
+          subtitle="Denominator numerators reconciled to allocated cloud spend"
+          data={businessUnitCosts.map((b) => ({
             name: b.businessUnit,
             totalCost: b.totalCost,
             color: b.color,

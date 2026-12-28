@@ -1,6 +1,4 @@
-# FinOpsFlow — Day 1 Core Dependencies
-# Future-stage tools (dbt, scikit-learn, clickhouse-connect, pytest) will be added in later days.
-
+# FinOpsFlow — Core Dependencies
 # Data Processing & Storage
 pandas==3.1.2
 numpy==2.5.5
@@ -15,6 +13,7 @@ dbt-duckdb==1.12.0
 
 # Testing
 pytest==9.2.0
+httpx==0.29.0
 
 # Backend API & Configuration
 fastapi==0.167.0

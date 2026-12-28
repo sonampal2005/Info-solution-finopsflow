@@ -7,7 +7,12 @@ import CategoryBreakdownChart from "../components/charts/CategoryBreakdownChart"
 import { ACCOUNT_SPEND, SERVICE_SPEND } from "../data/finopsSnapshot";
 import { formatCurrency, formatInteger, formatPercent } from "../utils/formatters";
 
-export default function CloudSpendingPage({ filteredDailySpend, providerFilter }) {
+export default function CloudSpendingPage({
+  filteredDailySpend,
+  serviceSpend = SERVICE_SPEND,
+  accountSpend = ACCOUNT_SPEND,
+  providerFilter,
+}) {
   const dailyRows = filteredDailySpend.map((d) => ({
     ...d,
     selectedCost:
@@ -25,9 +30,7 @@ export default function CloudSpendingPage({ filteredDailySpend, providerFilter }
     null
   );
 
-  const visibleServices = SERVICE_SPEND.filter(
-    (s) => providerFilter === "ALL" || s.provider === providerFilter
-  );
+  const visibleServices = serviceSpend;
 
   // Aggregate by FOCUS ServiceCategory dynamically for the bar chart
   const categoryMap = {};
@@ -38,9 +41,7 @@ export default function CloudSpendingPage({ filteredDailySpend, providerFilter }
     .map(([name, cost]) => ({ name, totalCost: Number(cost.toFixed(2)) }))
     .sort((a, b) => b.totalCost - a.totalCost);
 
-  const visibleAccounts = ACCOUNT_SPEND.filter(
-    (a) => providerFilter === "ALL" || a.provider === providerFilter
-  );
+  const visibleAccounts = accountSpend;
 
   return (
     <>

@@ -1,0 +1,65 @@
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
+
+function buildQueryString(params = {}) {
+  const qs = new URLSearchParams();
+  Object.entries(params).forEach(([key, val]) => {
+    if (val !== undefined && val !== null && val !== "" && val !== "ALL") {
+      qs.set(key, String(val));
+    }
+  });
+  const encoded = qs.toString();
+  return encoded ? `?${encoded}` : "";
+}
+
+async function fetchJson(path, signal) {
+  const response = await fetch(`${API_BASE_URL}${path}`, { signal });
+  if (!response.ok) {
+    let detail = `HTTP ${response.status}`;
+    try {
+      const errBody = await response.json();
+      detail = errBody?.detail?.message || errBody?.message || detail;
+    } catch {
+      // Ignore non-JSON error payloads
+    }
+    throw new Error(detail);
+  }
+  return response.json();
+}
+
+export async function fetchFinOpsAnalytics(
+  { provider, startDate, endDate },
+  signal
+) {
+  const costQuery = buildQueryString({
+    start_date: startDate,
+    end_date: endDate,
+    provider,
+  });
+  const trendsQuery = buildQueryString({
+    start_date: startDate,
+    end_date: endDate,
+    provider,
+    granularity: "daily",
+  });
+  const unitQuery = buildQueryString({
+    start_date: startDate,
+    end_date: endDate,
+    granularity: "daily",
+  });
+
+  const [summary, providers, services, trends, unitEconomics] = await Promise.all([
+    fetchJson(`/api/cost/summary${costQuery}`, signal),
+    fetchJson(`/api/cost/providers${costQuery}`, signal),
+    fetchJson(`/api/cost/services${costQuery}`, signal),
+    fetchJson(`/api/cost/trends${trendsQuery}`, signal),
+    fetchJson(`/api/unit-economics${unitQuery}`, signal),
+  ]);
+
+  return {
+    summary,
+    providers,
+    services,
+    trends,
+    unitEconomics,
+  };
+}
