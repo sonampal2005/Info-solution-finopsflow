@@ -4,7 +4,6 @@ import SummaryCard from "../components/common/SummaryCard";
 import DataTable from "../components/common/DataTable";
 import UnitEconomicsTrendChart from "../components/charts/UnitEconomicsTrendChart";
 import CategoryBreakdownChart from "../components/charts/CategoryBreakdownChart";
-import { BUSINESS_UNIT_COSTS } from "../data/finopsSnapshot";
 import {
   formatCurrency,
   formatInteger,
@@ -13,23 +12,10 @@ import {
 
 export default function UnitEconomicsPage({
   filteredUnitEconomics,
-  businessUnitCosts = BUSINESS_UNIT_COSTS,
+  unitEconomicsOverall,
+  businessUnitCosts,
+  granularity = "daily",
 }) {
-  const days = filteredUnitEconomics.length || 1;
-  const totalCost = filteredUnitEconomics.reduce((a, r) => a + r.totalCost, 0);
-  const totalApiCost = filteredUnitEconomics.reduce((a, r) => a + r.apiAllocatedCost, 0);
-  const totalTxCost = filteredUnitEconomics.reduce((a, r) => a + r.txAllocatedCost, 0);
-  const avgDau =
-    filteredUnitEconomics.reduce((a, r) => a + r.activeUsers, 0) / days;
-  const avgPremium =
-    filteredUnitEconomics.reduce((a, r) => a + r.premiumUsers, 0) / days;
-  const totalApiReqs = filteredUnitEconomics.reduce((a, r) => a + r.apiRequests, 0);
-  const totalTxs = filteredUnitEconomics.reduce((a, r) => a + r.transactions, 0);
-
-  const periodCpau = avgDau > 0 ? totalCost / avgDau : null;
-  const periodCpar1k = totalApiReqs > 0 ? (totalApiCost / totalApiReqs) * 1000 : null;
-  const periodCpt = totalTxs > 0 ? totalTxCost / totalTxs : null;
-
   return (
     <>
       <div className="callout-banner callout-info">
@@ -46,9 +32,17 @@ export default function UnitEconomicsPage({
 
       <section className="kpi-grid">
         <SummaryCard
-          title="Period Cost / Active User"
-          value={formatUnitCost(periodCpau, "INR", 4)}
-          subtitle={`Spend ${formatCurrency(totalCost)} / ${formatInteger(Math.round(avgDau))} avg DAU`}
+          title="Cost per Active User"
+          value={
+            unitEconomicsOverall
+              ? formatUnitCost(unitEconomicsOverall.costPerActiveUser, "INR", 4)
+              : "Unavailable"
+          }
+          subtitle={
+            unitEconomicsOverall
+              ? `Spend ${formatCurrency(unitEconomicsOverall.totalCost)} / ${formatInteger(Math.round(unitEconomicsOverall.avgDau))} avg DAU`
+              : "No data"
+          }
           badgeText="Available"
           badgeVariant="success"
           icon={Users}
@@ -56,9 +50,13 @@ export default function UnitEconomicsPage({
           iconColor="#059669"
         />
         <SummaryCard
-          title="Cost / Premium User"
+          title="Cost per Premium User"
           value="Unavailable"
-          subtitle={`Avg Premium DAU: ${formatInteger(Math.round(avgPremium))} (no tier cost bucket)`}
+          subtitle={
+            unitEconomicsOverall
+              ? `Avg Premium DAU: ${formatInteger(Math.round(unitEconomicsOverall.avgPremium))} (no tier cost bucket)`
+              : "No data"
+          }
           badgeText="Not Fabricated"
           badgeVariant="warn"
           icon={ShieldAlert}
@@ -67,9 +65,17 @@ export default function UnitEconomicsPage({
           muted
         />
         <SummaryCard
-          title="Cost / 1k API Requests"
-          value={formatUnitCost(periodCpar1k, "INR", 4)}
-          subtitle={`API Cost ${formatCurrency(totalApiCost)} / ${formatInteger(totalApiReqs)} reqs`}
+          title="Cost per API Request"
+          value={
+            unitEconomicsOverall
+              ? formatUnitCost(unitEconomicsOverall.costPerApiRequest, "INR", 6)
+              : "Unavailable"
+          }
+          subtitle={
+            unitEconomicsOverall
+              ? `${formatUnitCost(unitEconomicsOverall.costPer1kApi, "INR", 2)} / 1k • API Cost ${formatCurrency(unitEconomicsOverall.apiAllocatedCost)}`
+              : "No data"
+          }
           badgeText="Available"
           badgeVariant="success"
           icon={Activity}
@@ -77,9 +83,17 @@ export default function UnitEconomicsPage({
           iconColor="#2563eb"
         />
         <SummaryCard
-          title="Cost / Transaction"
-          value={formatUnitCost(periodCpt, "INR", 4)}
-          subtitle={`Commerce ${formatCurrency(totalTxCost)} / ${formatInteger(totalTxs)} tx`}
+          title="Cost per Transaction"
+          value={
+            unitEconomicsOverall
+              ? formatUnitCost(unitEconomicsOverall.costPerTx, "INR", 4)
+              : "Unavailable"
+          }
+          subtitle={
+            unitEconomicsOverall
+              ? `Commerce ${formatCurrency(unitEconomicsOverall.txAllocatedCost)} / ${formatInteger(unitEconomicsOverall.transactions)} tx`
+              : "No data"
+          }
           badgeText="Available"
           badgeVariant="success"
           icon={Layers}
@@ -89,9 +103,9 @@ export default function UnitEconomicsPage({
       </section>
 
       <section className="grid-2-wide">
-        <UnitEconomicsTrendChart data={filteredUnitEconomics} />
+        <UnitEconomicsTrendChart data={filteredUnitEconomics} granularity={granularity} />
         <CategoryBreakdownChart
-          title="Direct vs. Shared Business Unit Totals"
+          title="Business Unit Allocation Totals"
           subtitle="Denominator numerators reconciled to allocated cloud spend"
           data={businessUnitCosts.map((b) => ({
             name: b.businessUnit,
@@ -102,13 +116,17 @@ export default function UnitEconomicsPage({
       </section>
 
       <DataTable
-        title="Daily Unit Economics Table (analytics.fct_daily_unit_economics)"
+        title={
+          granularity === "monthly"
+            ? "Monthly Unit Economics Table"
+            : "Daily Unit Economics Table"
+        }
         subtitle="Dec 10 compute spike raised Cost/User to ₹4.30 while API & Transaction unit costs stayed stable"
         rows={filteredUnitEconomics}
         rowKey={(r) => r.date}
         highlightRow={(r) => r.date === "2026-12-10"}
         columns={[
-          { key: "date", label: "Date" },
+          { key: "date", label: granularity === "monthly" ? "Month" : "Date" },
           {
             key: "totalCost",
             label: "Total Spend",
@@ -117,9 +135,9 @@ export default function UnitEconomicsPage({
           },
           {
             key: "activeUsers",
-            label: "Active Users",
+            label: granularity === "monthly" ? "Avg DAU" : "Active Users",
             align: "right",
-            render: (r) => formatInteger(r.activeUsers),
+            render: (r) => formatInteger(Math.round(r.activeUsers)),
           },
           {
             key: "apiRequests",
@@ -140,10 +158,10 @@ export default function UnitEconomicsPage({
             render: (r) => <strong>{formatUnitCost(r.costPerActiveUser, "INR", 4)}</strong>,
           },
           {
-            key: "costPer1kApi",
-            label: "Cost / 1k API",
+            key: "costPerApiRequest",
+            label: "Cost / API Req",
             align: "right",
-            render: (r) => formatUnitCost(r.costPer1kApi, "INR", 4),
+            render: (r) => formatUnitCost(r.costPerApiRequest ?? (r.costPer1kApi ? r.costPer1kApi / 1000 : null), "INR", 6),
           },
           {
             key: "costPerTx",

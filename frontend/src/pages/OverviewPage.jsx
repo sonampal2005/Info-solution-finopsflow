@@ -10,11 +10,8 @@ import {
 import SummaryCard from "../components/common/SummaryCard";
 import DataTable from "../components/common/DataTable";
 import SpendTrendChart from "../components/charts/SpendTrendChart";
+import ProviderComparisonChart from "../components/charts/ProviderComparisonChart";
 import CategoryBreakdownChart from "../components/charts/CategoryBreakdownChart";
-import {
-  BUSINESS_UNIT_COSTS,
-  SERVICE_SPEND,
-} from "../data/finopsSnapshot";
 import {
   formatCurrency,
   formatInteger,
@@ -24,10 +21,12 @@ import {
 
 export default function OverviewPage({
   filteredDailySpend,
-  filteredUnitEconomics,
-  businessUnitCosts = BUSINESS_UNIT_COSTS,
-  serviceSpend = SERVICE_SPEND,
+  unitEconomicsOverall,
+  businessUnitCosts,
+  serviceSpend,
+  providerSummary,
   providerFilter,
+  granularity = "daily",
 }) {
   const totalAws = filteredDailySpend.reduce((acc, r) => acc + r.awsCost, 0);
   const totalAzure = filteredDailySpend.reduce((acc, r) => acc + r.azureCost, 0);
@@ -38,45 +37,38 @@ export default function OverviewPage({
       ? totalAzure
       : totalAws + totalAzure;
 
-  const dayCount = filteredUnitEconomics.length || 1;
-  const avgDau =
-    filteredUnitEconomics.reduce((acc, r) => acc + r.activeUsers, 0) / dayCount;
-  const totalApi = filteredUnitEconomics.reduce((acc, r) => acc + r.apiRequests, 0);
-  const totalApiCost = filteredUnitEconomics.reduce(
-    (acc, r) => acc + r.apiAllocatedCost,
-    0
+  const hasDec10Spike = filteredDailySpend.some(
+    (d) => d.date === "2026-12-10" || d.anomaly
   );
-  const totalTx = filteredUnitEconomics.reduce((acc, r) => acc + r.transactions, 0);
-  const totalTxCost = filteredUnitEconomics.reduce(
-    (acc, r) => acc + r.txAllocatedCost,
-    0
-  );
-
-  const cpau =
-    avgDau > 0 ? filteredUnitEconomics.reduce((a, r) => a + r.totalCost, 0) / avgDau : null;
-  const cpar1k = totalApi > 0 ? (totalApiCost / totalApi) * 1000 : null;
-  const cpt = totalTx > 0 ? totalTxCost / totalTx : null;
-
   const topServices = serviceSpend.slice(0, 6);
+
+  const awsRow = providerSummary.find((p) => p.provider === "AWS");
+  const azureRow = providerSummary.find((p) => p.provider === "Azure");
 
   return (
     <>
-      <div className="callout-banner callout-warn">
-        <AlertTriangle size={18} style={{ flexShrink: 0, marginTop: "2px" }} />
-        <div>
-          <strong>Dec 10 Compute Spike Detected:</strong> AWS EC2 instance{" "}
-          <code>i-0f9e8d7c6b5a43210</code> (Data &amp; Analytics) jumped{" "}
-          <strong>2.92x</strong> above baseline, raising daily cloud spend to{" "}
-          <strong>{formatCurrency(52144.53)}</strong> and Cost per Active User to{" "}
-          <strong>{formatUnitCost(4.299871, "INR", 2)}</strong> while user traffic stayed flat.
+      {hasDec10Spike && (
+        <div className="callout-banner callout-warn">
+          <AlertTriangle size={18} style={{ flexShrink: 0, marginTop: "2px" }} />
+          <div>
+            <strong>Cost Spike Detected (2026-12-10):</strong> AWS EC2 instance{" "}
+            <code>i-0f9e8d7c6b5a43210</code> (Data &amp; Analytics) surged{" "}
+            <strong>2.92x</strong> above baseline, raising daily cloud spend to{" "}
+            <strong>{formatCurrency(52144.53)}</strong> and Cost per Active User to{" "}
+            <strong>{formatUnitCost(4.299871, "INR", 2)}</strong> while user traffic stayed flat.
+          </div>
         </div>
-      </div>
+      )}
 
       <section className="kpi-grid">
         <SummaryCard
-          title="Total Cloud Spend"
+          title="Total Cloud Spending"
           value={formatCurrency(totalSelectedSpend)}
-          subtitle={`${filteredDailySpend.length} billing days • ${providerFilter === "ALL" ? "AWS + Azure" : providerFilter}`}
+          subtitle={
+            providerFilter === "ALL" && awsRow && azureRow
+              ? `AWS ${formatCurrency(awsRow.totalCost)} • Azure ${formatCurrency(azureRow.totalCost)}`
+              : `${providerFilter} • ${filteredDailySpend.length} ${granularity === "monthly" ? "month(s)" : "days"}`
+          }
           badgeText="FOCUS 1.0"
           badgeVariant="success"
           icon={DollarSign}
@@ -84,27 +76,51 @@ export default function OverviewPage({
           iconColor="#2563eb"
         />
         <SummaryCard
-          title="Avg Daily Active Users"
-          value={formatInteger(Math.round(avgDau))}
-          subtitle={cpau ? `Platform Cost/User: ${formatUnitCost(cpau, "INR", 2)}` : "No activity rows"}
-          badgeText="Users"
+          title="Cost per Active User"
+          value={
+            unitEconomicsOverall
+              ? formatUnitCost(unitEconomicsOverall.costPerActiveUser, "INR", 4)
+              : "Unavailable"
+          }
+          subtitle={
+            unitEconomicsOverall
+              ? `Avg DAU: ${formatInteger(Math.round(unitEconomicsOverall.avgDau))}`
+              : "No user activity"
+          }
+          badgeText="Platform TCO"
           icon={Users}
           iconBg="#ecfdf5"
           iconColor="#059669"
         />
         <SummaryCard
-          title="Cost / 1k API Requests"
-          value={formatUnitCost(cpar1k, "INR", 4)}
-          subtitle={`${formatInteger(totalApi)} total API requests`}
+          title="Cost per API Request"
+          value={
+            unitEconomicsOverall
+              ? formatUnitCost(unitEconomicsOverall.costPerApiRequest, "INR", 6)
+              : "Unavailable"
+          }
+          subtitle={
+            unitEconomicsOverall
+              ? `${formatUnitCost(unitEconomicsOverall.costPer1kApi, "INR", 2)} / 1k • ${formatInteger(unitEconomicsOverall.apiRequests)} reqs`
+              : "No API traffic"
+          }
           badgeText="Core Platform"
           icon={Activity}
           iconBg="#eef2ff"
           iconColor="#4f46e5"
         />
         <SummaryCard
-          title="Cost / Transaction"
-          value={formatUnitCost(cpt, "INR", 4)}
-          subtitle={`${formatInteger(totalTx)} successful transactions`}
+          title="Cost per Transaction"
+          value={
+            unitEconomicsOverall
+              ? formatUnitCost(unitEconomicsOverall.costPerTx, "INR", 4)
+              : "Unavailable"
+          }
+          subtitle={
+            unitEconomicsOverall
+              ? `${formatInteger(unitEconomicsOverall.transactions)} successful transactions`
+              : "No transactions"
+          }
           badgeText="Commerce"
           icon={Layers}
           iconBg="#fffbeb"
@@ -113,7 +129,18 @@ export default function OverviewPage({
       </section>
 
       <section className="grid-2-wide">
-        <SpendTrendChart data={filteredDailySpend} providerFilter={providerFilter} />
+        <SpendTrendChart
+          data={filteredDailySpend}
+          providerFilter={providerFilter}
+          granularity={granularity}
+        />
+        <ProviderComparisonChart
+          awsTotal={providerFilter === "Azure" ? 0 : totalAws}
+          azureTotal={providerFilter === "AWS" ? 0 : totalAzure}
+        />
+      </section>
+
+      <section className="grid-2">
         <CategoryBreakdownChart
           title="Business Unit Allocation"
           subtitle="EffectiveCost split across Business Units"
@@ -123,11 +150,20 @@ export default function OverviewPage({
             color: b.color,
           }))}
         />
+        <CategoryBreakdownChart
+          title="Top Cloud Services"
+          subtitle="Filtered EffectiveCost by FOCUS service"
+          data={topServices.map((s) => ({
+            name: s.serviceName,
+            totalCost: s.totalCost,
+            color: s.provider === "AWS" ? "#f59e0b" : "#2563eb",
+          }))}
+        />
       </section>
 
       <DataTable
-        title="Top Cloud Services by EffectiveCost"
-        subtitle="Standardized FOCUS 1.0 services filtered by active provider selection"
+        title="Service-Wise Cost Breakdown"
+        subtitle="Standardized FOCUS 1.0 services filtered by active provider and date selection"
         rows={topServices}
         rowKey={(row) => `${row.provider}-${row.serviceName}`}
         columns={[

@@ -2,24 +2,22 @@ import React from "react";
 import { Cloud, Cpu, Database, Server } from "lucide-react";
 import SummaryCard from "../components/common/SummaryCard";
 import DataTable from "../components/common/DataTable";
-import SpendTrendChart from "../components/charts/SpendTrendChart";
+import ProviderComparisonChart from "../components/charts/ProviderComparisonChart";
 import CategoryBreakdownChart from "../components/charts/CategoryBreakdownChart";
-import {
-  PROVIDER_SUMMARY,
-  RESOURCE_DRIVERS,
-  SERVICE_SPEND,
-} from "../data/finopsSnapshot";
 import { formatCurrency, formatInteger, formatPercent } from "../utils/formatters";
 
 export default function ProviderAnalysisPage({
   filteredDailySpend,
-  providerSummary = PROVIDER_SUMMARY,
-  serviceSpend = SERVICE_SPEND,
-  resourceDrivers = RESOURCE_DRIVERS,
+  providerSummary,
+  serviceSpend,
+  resourceDrivers,
   providerFilter,
 }) {
-  const aws = providerSummary.find((p) => p.provider === "AWS") || PROVIDER_SUMMARY[0];
-  const azure = providerSummary.find((p) => p.provider === "Azure") || PROVIDER_SUMMARY[1];
+  const aws = providerSummary.find((p) => p.provider === "AWS");
+  const azure = providerSummary.find((p) => p.provider === "Azure");
+
+  const totalAws = filteredDailySpend.reduce((acc, r) => acc + r.awsCost, 0);
+  const totalAzure = filteredDailySpend.reduce((acc, r) => acc + r.azureCost, 0);
 
   const visibleServices = serviceSpend.map((s) => ({
     name: `${s.provider}: ${s.serviceName}`,
@@ -27,34 +25,49 @@ export default function ProviderAnalysisPage({
     color: s.provider === "AWS" ? "#f59e0b" : "#2563eb",
   }));
 
-  const visibleResources = resourceDrivers;
+  const topResource = resourceDrivers[0];
+  const dbSpend = serviceSpend
+    .filter((s) => s.serviceCategory === "Databases")
+    .reduce((acc, s) => acc + s.totalCost, 0);
 
   return (
     <>
       <section className="kpi-grid">
         <SummaryCard
           title="AWS Total (INR)"
-          value={formatCurrency(aws.totalCost)}
-          subtitle={`${aws.accounts} accounts • ${aws.services} services • Avg ${formatCurrency(aws.avgDailyCost)}/day`}
-          badgeText={formatPercent(aws.sharePct, 1)}
+          value={aws ? formatCurrency(aws.totalCost) : "₹0.00"}
+          subtitle={
+            aws
+              ? `${aws.accounts} accounts • ${aws.services} services • Avg ${formatCurrency(aws.avgDailyCost)}/day`
+              : "Filtered out"
+          }
+          badgeText={aws ? formatPercent(aws.sharePct, 1) : undefined}
           icon={Cloud}
           iconBg="#fffbeb"
           iconColor="#d97706"
         />
         <SummaryCard
           title="Azure Total (INR)"
-          value={formatCurrency(azure.totalCost)}
-          subtitle={`${azure.accounts} subscriptions • ${azure.services} services • Avg ${formatCurrency(azure.avgDailyCost)}/day`}
-          badgeText={formatPercent(azure.sharePct, 1)}
+          value={azure ? formatCurrency(azure.totalCost) : "₹0.00"}
+          subtitle={
+            azure
+              ? `${azure.accounts} subscriptions • ${azure.services} services • Avg ${formatCurrency(azure.avgDailyCost)}/day`
+              : "Filtered out"
+          }
+          badgeText={azure ? formatPercent(azure.sharePct, 1) : undefined}
           icon={Server}
           iconBg="#eff6ff"
           iconColor="#2563eb"
         />
         <SummaryCard
-          title="Top Cost Driver (EC2)"
-          value={formatCurrency(160647.48)}
-          subtitle="i-0f9e8d7c6b5a43210 • Data & Analytics"
-          badgeText="Peak ₹29,494"
+          title="Top Cost Driver"
+          value={topResource ? formatCurrency(topResource.totalCost) : "—"}
+          subtitle={
+            topResource
+              ? `${topResource.resourceId} • ${topResource.serviceName}`
+              : "No records"
+          }
+          badgeText={topResource?.resourceId === "i-0f9e8d7c6b5a43210" ? "Spike Driver" : undefined}
           badgeVariant="warn"
           icon={Cpu}
           iconBg="#fef2f2"
@@ -62,8 +75,8 @@ export default function ProviderAnalysisPage({
         />
         <SummaryCard
           title="Database Spend Combined"
-          value={formatCurrency(48171.90 + 36781.80)}
-          subtitle="AmazonRDS ₹48,171.90 + Azure SQL ₹36,781.80"
+          value={formatCurrency(dbSpend)}
+          subtitle="AmazonRDS + Azure SQL Database (filtered)"
           icon={Database}
           iconBg="#ecfdf5"
           iconColor="#059669"
@@ -71,7 +84,10 @@ export default function ProviderAnalysisPage({
       </section>
 
       <section className="grid-2">
-        <SpendTrendChart data={filteredDailySpend} providerFilter={providerFilter} />
+        <ProviderComparisonChart
+          awsTotal={providerFilter === "Azure" ? 0 : totalAws}
+          azureTotal={providerFilter === "AWS" ? 0 : totalAzure}
+        />
         <CategoryBreakdownChart
           title="Service Mix by Provider (FOCUS 1.0)"
           subtitle="Amber = AWS, Blue = Azure"
@@ -80,7 +96,7 @@ export default function ProviderAnalysisPage({
       </section>
 
       <DataTable
-        title="Provider Comparison Summary (analytics.fct_monthly_cloud_cost)"
+        title="Provider Comparison Summary"
         subtitle="Explicit currency-isolated multi-cloud comparison"
         rows={providerSummary}
         rowKey={(r) => r.provider}
@@ -127,9 +143,9 @@ export default function ProviderAnalysisPage({
       />
 
       <DataTable
-        title="Resource-Level Cost Drivers & Business Attribution"
-        subtitle="Individual cloud resources mapped to Business Units (shared rows split dynamically)"
-        rows={visibleResources}
+        title="Resource-Level Cost Drivers & Attribution"
+        subtitle="Individual cloud resources in selected window"
+        rows={resourceDrivers}
         rowKey={(r) => `${r.provider}-${r.serviceName}-${r.resourceId}`}
         highlightRow={(r) => r.resourceId === "i-0f9e8d7c6b5a43210"}
         columns={[
@@ -140,11 +156,11 @@ export default function ProviderAnalysisPage({
             label: "Resource ID",
             render: (r) => <code>{r.resourceId}</code>,
           },
-          { key: "businessUnit", label: "Allocated To" },
+          { key: "businessUnit", label: "Attribution" },
           { key: "note", label: "Workload Note" },
           {
             key: "totalCost",
-            label: "14-Day Cost",
+            label: "Filtered Cost",
             align: "right",
             render: (r) => <strong>{formatCurrency(r.totalCost)}</strong>,
           },

@@ -4,16 +4,17 @@ import SummaryCard from "../components/common/SummaryCard";
 import DataTable from "../components/common/DataTable";
 import SpendTrendChart from "../components/charts/SpendTrendChart";
 import CategoryBreakdownChart from "../components/charts/CategoryBreakdownChart";
-import { ACCOUNT_SPEND, SERVICE_SPEND } from "../data/finopsSnapshot";
 import { formatCurrency, formatInteger, formatPercent } from "../utils/formatters";
 
 export default function CloudSpendingPage({
   filteredDailySpend,
-  serviceSpend = SERVICE_SPEND,
-  accountSpend = ACCOUNT_SPEND,
+  serviceSpend,
+  categorySpend,
+  accountSpend,
   providerFilter,
+  granularity = "daily",
 }) {
-  const dailyRows = filteredDailySpend.map((d) => ({
+  const periodRows = filteredDailySpend.map((d) => ({
     ...d,
     selectedCost:
       providerFilter === "AWS"
@@ -23,25 +24,12 @@ export default function CloudSpendingPage({
         : d.totalCost,
   }));
 
-  const totalCost = dailyRows.reduce((a, r) => a + r.selectedCost, 0);
-  const avgDaily = dailyRows.length ? totalCost / dailyRows.length : 0;
-  const peakDay = dailyRows.reduce(
+  const totalCost = periodRows.reduce((a, r) => a + r.selectedCost, 0);
+  const avgPerPeriod = periodRows.length ? totalCost / periodRows.length : 0;
+  const peakPeriod = periodRows.reduce(
     (best, r) => (r.selectedCost > (best?.selectedCost ?? -1) ? r : best),
     null
   );
-
-  const visibleServices = serviceSpend;
-
-  // Aggregate by FOCUS ServiceCategory dynamically for the bar chart
-  const categoryMap = {};
-  visibleServices.forEach((s) => {
-    categoryMap[s.serviceCategory] = (categoryMap[s.serviceCategory] || 0) + s.totalCost;
-  });
-  const categoryRows = Object.entries(categoryMap)
-    .map(([name, cost]) => ({ name, totalCost: Number(cost.toFixed(2)) }))
-    .sort((a, b) => b.totalCost - a.totalCost);
-
-  const visibleAccounts = accountSpend;
 
   return (
     <>
@@ -49,22 +37,22 @@ export default function CloudSpendingPage({
         <SummaryCard
           title="Filtered Total Spend"
           value={formatCurrency(totalCost)}
-          subtitle={`Provider filter: ${providerFilter}`}
+          subtitle={`Provider: ${providerFilter} • ${granularity}`}
           icon={TrendingUp}
         />
         <SummaryCard
-          title="Daily Average Spend"
-          value={formatCurrency(avgDaily)}
-          subtitle={`Across ${dailyRows.length} active days`}
+          title={granularity === "monthly" ? "Monthly Average Spend" : "Daily Average Spend"}
+          value={formatCurrency(avgPerPeriod)}
+          subtitle={`Across ${periodRows.length} ${granularity === "monthly" ? "month(s)" : "days"}`}
           icon={Calendar}
           iconBg="#ecfdf5"
           iconColor="#059669"
         />
         <SummaryCard
-          title="Peak Daily Spend"
-          value={peakDay ? formatCurrency(peakDay.selectedCost) : "—"}
-          subtitle={peakDay ? `Occurred on ${peakDay.date}` : "No data"}
-          badgeText={peakDay?.anomaly ? "Anomaly" : undefined}
+          title={granularity === "monthly" ? "Peak Monthly Spend" : "Peak Daily Spend"}
+          value={peakPeriod ? formatCurrency(peakPeriod.selectedCost) : "—"}
+          subtitle={peakPeriod ? `Occurred on ${peakPeriod.date}` : "No data"}
+          badgeText={peakPeriod?.anomaly ? "Anomaly" : undefined}
           badgeVariant="warn"
           icon={Cloud}
           iconBg="#fffbeb"
@@ -72,8 +60,8 @@ export default function CloudSpendingPage({
         />
         <SummaryCard
           title="Active Billing Accounts"
-          value={formatInteger(visibleAccounts.length)}
-          subtitle={`${visibleServices.length} active FOCUS services`}
+          value={formatInteger(accountSpend.length)}
+          subtitle={`${serviceSpend.length} active FOCUS services`}
           icon={Layers}
           iconBg="#eef2ff"
           iconColor="#4f46e5"
@@ -81,22 +69,30 @@ export default function CloudSpendingPage({
       </section>
 
       <section className="grid-2">
-        <SpendTrendChart data={filteredDailySpend} providerFilter={providerFilter} />
+        <SpendTrendChart
+          data={filteredDailySpend}
+          providerFilter={providerFilter}
+          granularity={granularity}
+        />
         <CategoryBreakdownChart
           title="Spend by FOCUS ServiceCategory"
-          subtitle="Standardized FOCUS 1.0 category totals (full 14-day window)"
-          data={categoryRows}
+          subtitle="Filtered category totals from DuckDB"
+          data={categorySpend}
         />
       </section>
 
       <DataTable
-        title="Daily Cloud Expenditure Ledger"
-        subtitle="Filtered daily records from analytics.fct_daily_cloud_cost"
-        rows={dailyRows}
+        title={
+          granularity === "monthly"
+            ? "Monthly Cloud Expenditure Ledger"
+            : "Daily Cloud Expenditure Ledger"
+        }
+        subtitle="Filtered period records from DuckDB analytics"
+        rows={periodRows}
         rowKey={(r) => r.date}
         highlightRow={(r) => Boolean(r.anomaly)}
         columns={[
-          { key: "date", label: "Billing Date" },
+          { key: "date", label: granularity === "monthly" ? "Billing Month" : "Billing Date" },
           { key: "currency", label: "Currency" },
           {
             key: "awsCost",
@@ -131,8 +127,8 @@ export default function CloudSpendingPage({
 
       <DataTable
         title="Account & Subscription Spend"
-        subtitle="Account-level expenditure from analytics.fct_account_spend"
-        rows={visibleAccounts}
+        subtitle="Account-level expenditure for selected filters"
+        rows={accountSpend}
         rowKey={(r) => `${r.provider}-${r.accountId}`}
         columns={[
           { key: "provider", label: "Provider" },

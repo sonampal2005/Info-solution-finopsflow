@@ -12,15 +12,24 @@ import {
 import ChartCard from "../common/ChartCard";
 import { formatCurrency, formatShortDate } from "../../utils/formatters";
 
-export default function SpendTrendChart({ data, providerFilter = "ALL" }) {
+export default function SpendTrendChart({
+  data,
+  providerFilter = "ALL",
+  granularity = "daily",
+}) {
   const showAws = providerFilter === "ALL" || providerFilter === "AWS";
   const showAzure = providerFilter === "ALL" || providerFilter === "Azure";
+  const title =
+    granularity === "monthly"
+      ? "Monthly Cloud Spend Trend (INR)"
+      : "Daily Cloud Spend Trend (INR)";
+  const subtitle =
+    granularity === "monthly"
+      ? "Monthly AWS vs. Azure EffectiveCost comparison"
+      : "Stacked daily EffectiveCost across AWS and Azure";
 
   return (
-    <ChartCard
-      title="Daily Cloud Spend Trend (INR)"
-      subtitle="Stacked daily EffectiveCost across AWS and Azure (Dec 10 EC2 compute spike highlighted)"
-    >
+    <ChartCard title={title} subtitle={subtitle}>
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={data} margin={{ top: 8, right: 12, left: 6, bottom: 0 }}>
           <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
@@ -38,7 +47,9 @@ export default function SpendTrendChart({ data, providerFilter = "ALL" }) {
           />
           <Tooltip
             formatter={(value, name) => [formatCurrency(value, "INR"), name]}
-            labelFormatter={(label) => `Billing Date: ${label}`}
+            labelFormatter={(label) =>
+              `${granularity === "monthly" ? "Billing Month" : "Billing Date"}: ${label}`
+            }
             contentStyle={{
               borderRadius: "8px",
               border: "1px solid #e2e8f0",

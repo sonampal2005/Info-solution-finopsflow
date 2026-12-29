@@ -38,7 +38,10 @@ export function formatPercent(value, decimals = 1) {
 
 export function formatShortDate(isoDate) {
   if (!isoDate) return "";
-  const [, month, day] = isoDate.split("-");
+  const parts = isoDate.split("-");
   const months = ["", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-  return `${months[Number(month)] || month} ${Number(day)}`;
+  if (parts.length === 2) {
+    return `${months[Number(parts[1])] || parts[1]} ${parts[0]}`;
+  }
+  return `${months[Number(parts[1])] || parts[1]} ${Number(parts[2])}`;
 }

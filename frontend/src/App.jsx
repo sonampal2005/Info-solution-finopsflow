@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import DashboardLayout from "./components/layout/DashboardLayout";
 import FilterBar from "./components/common/FilterBar";
+import { EmptyState, ErrorState, LoadingState } from "./components/common/StateFeedback";
 import OverviewPage from "./pages/OverviewPage";
 import CloudSpendingPage from "./pages/CloudSpendingPage";
 import UnitEconomicsPage from "./pages/UnitEconomicsPage";
@@ -20,15 +21,15 @@ import { fetchFinOpsAnalytics } from "./services/finopsApi";
 const PAGE_META = {
   overview: {
     title: "Executive Overview",
-    subtitle: "Multi-cloud spend, Business Unit allocation, and unit efficiency snapshot",
+    subtitle: "Multi-cloud spend, Business Unit allocation, and live unit economics",
   },
   spending: {
     title: "Cloud Spending Explorer",
-    subtitle: "Daily expenditure, FOCUS ServiceCategory mix, and account breakdown",
+    subtitle: "Daily/monthly expenditure, FOCUS ServiceCategory mix, and account breakdown",
   },
   "unit-economics": {
     title: "Unit Economics",
-    subtitle: "Cost per Active User, API Request, and Transaction powered by dbt marts",
+    subtitle: "Cost per Active User, API Request, and Transaction powered by DuckDB & dbt",
   },
   providers: {
     title: "Provider Analysis",
@@ -47,32 +48,42 @@ export default function App() {
   const [providerFilter, setProviderFilter] = useState("ALL");
   const [startDate, setStartDate] = useState(FINOPS_METADATA.dateRange.start);
   const [endDate, setEndDate] = useState(FINOPS_METADATA.dateRange.end);
+  const [granularity, setGranularity] = useState("daily");
 
-  const [apiMode, setApiMode] = useState("offline");
-  const [apiLoading, setApiLoading] = useState(false);
+  const [apiMode, setApiMode] = useState("loading"); // 'loading' | 'live' | 'error' | 'offline'
+  const [apiLoading, setApiLoading] = useState(true);
   const [apiError, setApiError] = useState(null);
   const [liveData, setLiveData] = useState(null);
+  const [forceOfflineFallback, setForceOfflineFallback] = useState(false);
   const [reloadToken, setReloadToken] = useState(0);
 
-  const triggerReload = useCallback(() => setReloadToken((n) => n + 1), []);
+  const triggerReload = useCallback(() => {
+    setForceOfflineFallback(false);
+    setReloadToken((n) => n + 1);
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
     setApiLoading(true);
+    setApiError(null);
 
     fetchFinOpsAnalytics(
-      { provider: providerFilter, startDate, endDate },
+      { provider: providerFilter, startDate, endDate, granularity },
       controller.signal
     )
       .then((payload) => {
         setLiveData(payload);
         setApiMode("live");
         setApiError(null);
+        setForceOfflineFallback(false);
       })
       .catch((err) => {
         if (err.name === "AbortError") return;
-        setApiMode("offline");
-        setApiError(err.message || "FastAPI server unreachable");
+        setApiError({
+          message: err.message || "FastAPI backend unreachable",
+          status: err.status || 0,
+        });
+        setApiMode("error");
       })
       .finally(() => {
         if (!controller.signal.aborted) {
@@ -81,9 +92,11 @@ export default function App() {
       });
 
     return () => controller.abort();
-  }, [providerFilter, startDate, endDate, reloadToken]);
+  }, [providerFilter, startDate, endDate, granularity, reloadToken]);
 
-  const filteredDailySpend = useMemo(() => {
+  const effectiveOffline = apiMode === "error" && forceOfflineFallback;
+
+  const filteredSpendSeries = useMemo(() => {
     if (apiMode === "live" && liveData?.trends?.series) {
       return liveData.trends.series.map((r) => ({
         date: r.period,
@@ -92,35 +105,128 @@ export default function App() {
         totalCost: r.total_cost,
         currency: r.currency,
         anomaly: Boolean(r.is_anomaly),
+        activeDays: r.active_days,
       }));
     }
-    return DAILY_CLOUD_SPEND.filter(
-      (row) => row.date >= startDate && row.date <= endDate
+    const filteredDaily = DAILY_CLOUD_SPEND.filter(
+      (row) => (!startDate || row.date >= startDate) && (!endDate || row.date <= endDate)
     );
-  }, [apiMode, liveData, startDate, endDate]);
+    if (granularity === "monthly" && filteredDaily.length > 0) {
+      const awsSum = filteredDaily.reduce((a, r) => a + r.awsCost, 0);
+      const azSum = filteredDaily.reduce((a, r) => a + r.azureCost, 0);
+      return [
+        {
+          date: "2026-12",
+          awsCost: Number(awsSum.toFixed(2)),
+          azureCost: Number(azSum.toFixed(2)),
+          totalCost: Number((awsSum + azSum).toFixed(2)),
+          currency: "INR",
+          anomaly: false,
+          activeDays: filteredDaily.length,
+        },
+      ];
+    }
+    return filteredDaily;
+  }, [apiMode, liveData, startDate, endDate, granularity]);
 
   const filteredUnitEconomics = useMemo(() => {
-    if (apiMode === "live" && liveData?.unitEconomics?.daily) {
-      return liveData.unitEconomics.daily.map((r) => ({
-        date: r.date,
+    if (apiMode === "live" && liveData?.unitEconomics?.series) {
+      return liveData.unitEconomics.series.map((r) => ({
+        date: r.date || r.month,
         totalCost: r.total_cloud_spending,
         apiAllocatedCost: r.api_allocated_cost,
         txAllocatedCost: r.transaction_allocated_cost,
         analyticsAllocatedCost: r.analytics_allocated_cost,
-        activeUsers: r.active_users,
-        premiumUsers: r.premium_users,
+        activeUsers: r.active_users ?? r.avg_daily_active_users,
+        premiumUsers: r.premium_users ?? r.avg_daily_premium_users,
         apiRequests: r.api_requests,
         transactions: r.successful_transactions,
         costPerActiveUser: r.cost_per_active_user,
+        costPerApiRequest: r.cost_per_api_request,
         costPer1kApi: r.cost_per_1k_api_requests,
         costPerTx: r.cost_per_transaction,
         costPerPremiumUser: r.cost_per_premium_user,
       }));
     }
-    return DAILY_UNIT_ECONOMICS.filter(
-      (row) => row.date >= startDate && row.date <= endDate
+    const daily = DAILY_UNIT_ECONOMICS.filter(
+      (row) => (!startDate || row.date >= startDate) && (!endDate || row.date <= endDate)
     );
-  }, [apiMode, liveData, startDate, endDate]);
+    if (granularity === "monthly" && daily.length > 0) {
+      const totalCost = daily.reduce((a, r) => a + r.totalCost, 0);
+      const apiAllocatedCost = daily.reduce((a, r) => a + r.apiAllocatedCost, 0);
+      const txAllocatedCost = daily.reduce((a, r) => a + r.txAllocatedCost, 0);
+      const analyticsAllocatedCost = daily.reduce((a, r) => a + r.analyticsAllocatedCost, 0);
+      const avgDau = daily.reduce((a, r) => a + r.activeUsers, 0) / daily.length;
+      const avgPrem = daily.reduce((a, r) => a + r.premiumUsers, 0) / daily.length;
+      const apiRequests = daily.reduce((a, r) => a + r.apiRequests, 0);
+      const transactions = daily.reduce((a, r) => a + r.transactions, 0);
+      return [
+        {
+          date: "2026-12",
+          totalCost,
+          apiAllocatedCost,
+          txAllocatedCost,
+          analyticsAllocatedCost,
+          activeUsers: Number(avgDau.toFixed(2)),
+          premiumUsers: Number(avgPrem.toFixed(2)),
+          apiRequests,
+          transactions,
+          costPerActiveUser: avgDau > 0 ? totalCost / avgDau : null,
+          costPerApiRequest: apiRequests > 0 ? apiAllocatedCost / apiRequests : null,
+          costPer1kApi: apiRequests > 0 ? (apiAllocatedCost / apiRequests) * 1000 : null,
+          costPerTx: transactions > 0 ? txAllocatedCost / transactions : null,
+          costPerPremiumUser: null,
+        },
+      ];
+    }
+    return daily;
+  }, [apiMode, liveData, startDate, endDate, granularity]);
+
+  const unitEconomicsOverall = useMemo(() => {
+    if (apiMode === "live" && liveData?.unitEconomics?.overall?.length) {
+      const o = liveData.unitEconomics.overall[0];
+      return {
+        totalCost: o.total_cloud_spending,
+        apiAllocatedCost: o.api_allocated_cost,
+        txAllocatedCost: o.transaction_allocated_cost,
+        avgDau: o.avg_daily_active_users,
+        avgPremium: o.avg_daily_premium_users,
+        apiRequests: o.api_requests,
+        transactions: o.successful_transactions,
+        costPerActiveUser: o.cost_per_active_user,
+        costPerApiRequest: o.cost_per_api_request,
+        costPer1kApi: o.cost_per_1k_api_requests,
+        costPerTx: o.cost_per_transaction,
+        costPerPremiumUser: o.cost_per_premium_user,
+      };
+    }
+    if (filteredUnitEconomics.length === 0) return null;
+    const totalCost = filteredUnitEconomics.reduce((a, r) => a + r.totalCost, 0);
+    const apiAllocatedCost = filteredUnitEconomics.reduce((a, r) => a + r.apiAllocatedCost, 0);
+    const txAllocatedCost = filteredUnitEconomics.reduce((a, r) => a + r.txAllocatedCost, 0);
+    const avgDau =
+      filteredUnitEconomics.reduce((a, r) => a + r.activeUsers, 0) /
+      filteredUnitEconomics.length;
+    const avgPremium =
+      filteredUnitEconomics.reduce((a, r) => a + r.premiumUsers, 0) /
+      filteredUnitEconomics.length;
+    const apiRequests = filteredUnitEconomics.reduce((a, r) => a + r.apiRequests, 0);
+    const transactions = filteredUnitEconomics.reduce((a, r) => a + r.transactions, 0);
+    return {
+      totalCost,
+      apiAllocatedCost,
+      txAllocatedCost,
+      avgDau,
+      avgPremium,
+      apiRequests,
+      transactions,
+      costPerActiveUser: avgDau > 0 ? totalCost / avgDau : null,
+      costPerApiRequest: apiRequests > 0 ? apiAllocatedCost / apiRequests : null,
+      costPer1kApi: apiRequests > 0 ? (apiAllocatedCost / apiRequests) * 1000 : null,
+      costPerTx: transactions > 0 ? txAllocatedCost / transactions : null,
+      costPerPremiumUser: null,
+    };
+  }, [apiMode, liveData, filteredUnitEconomics]);
 
   const businessUnitCosts = useMemo(() => {
     if (apiMode === "live" && liveData?.summary?.business_unit_breakdown) {
@@ -152,6 +258,22 @@ export default function App() {
       (s) => providerFilter === "ALL" || s.provider === providerFilter
     );
   }, [apiMode, liveData, providerFilter]);
+
+  const categorySpend = useMemo(() => {
+    if (apiMode === "live" && liveData?.services?.categories) {
+      return liveData.services.categories.map((c) => ({
+        name: c.service_category,
+        totalCost: c.total_effective_cost,
+      }));
+    }
+    const map = {};
+    serviceSpend.forEach((s) => {
+      map[s.serviceCategory] = (map[s.serviceCategory] || 0) + s.totalCost;
+    });
+    return Object.entries(map)
+      .map(([name, totalCost]) => ({ name, totalCost: Number(totalCost.toFixed(2)) }))
+      .sort((a, b) => b.totalCost - a.totalCost);
+  }, [apiMode, liveData, serviceSpend]);
 
   const accountSpend = useMemo(() => {
     if (apiMode === "live" && liveData?.services?.accounts) {
@@ -206,13 +328,30 @@ export default function App() {
     );
   }, [apiMode, liveData, providerFilter]);
 
+  const awsRow = providerSummary.find((p) => p.provider === "AWS");
+  const azureRow = providerSummary.find((p) => p.provider === "Azure");
+
   const handleReset = () => {
     setProviderFilter("ALL");
     setStartDate(FINOPS_METADATA.dateRange.start);
     setEndDate(FINOPS_METADATA.dateRange.end);
+    setGranularity("daily");
+    setForceOfflineFallback(false);
+  };
+
+  const handlePreset = (start, end) => {
+    setStartDate(start);
+    setEndDate(end);
   };
 
   const meta = PAGE_META[activePage] || PAGE_META.overview;
+  const isValidationErr = apiError && (apiError.status === 400 || apiError.status === 422);
+  const isEmptyResult =
+    !apiLoading &&
+    (apiMode === "live" || effectiveOffline) &&
+    (activePage === "unit-economics"
+      ? filteredUnitEconomics.length === 0
+      : filteredSpendSeries.length === 0);
 
   return (
     <DashboardLayout
@@ -220,19 +359,12 @@ export default function App() {
       onNavigate={setActivePage}
       pageTitle={meta.title}
       pageSubtitle={meta.subtitle}
-      apiMode={apiMode}
+      apiMode={effectiveOffline ? "offline" : apiMode}
       apiLoading={apiLoading}
+      awsSharePct={awsRow?.sharePct}
+      azureSharePct={azureRow?.sharePct}
       onRetryApi={triggerReload}
     >
-      {apiMode === "offline" && apiError && (
-        <div className="callout-banner callout-info" style={{ padding: "10px 14px" }}>
-          <div>
-            <strong>Offline Snapshot Mode:</strong> Could not reach FastAPI backend ({apiError}). Start it with{" "}
-            <code>uvicorn backend.main:app --port 8000</code> and click <strong>Retry API</strong> for live DuckDB queries.
-          </div>
-        </div>
-      )}
-
       <FilterBar
         provider={providerFilter}
         onProviderChange={setProviderFilter}
@@ -240,44 +372,87 @@ export default function App() {
         endDate={endDate}
         onStartDateChange={setStartDate}
         onEndDateChange={setEndDate}
+        granularity={granularity}
+        onGranularityChange={setGranularity}
+        onPresetSelect={handlePreset}
         onReset={handleReset}
         showProviderFilter={activePage !== "unit-economics"}
+        showGranularityToggle={activePage !== "providers"}
       />
 
-      {activePage === "overview" && (
-        <OverviewPage
-          filteredDailySpend={filteredDailySpend}
-          filteredUnitEconomics={filteredUnitEconomics}
-          businessUnitCosts={businessUnitCosts}
-          serviceSpend={serviceSpend}
-          providerFilter={providerFilter}
-        />
+      {effectiveOffline && (
+        <div className="callout-banner callout-info" style={{ padding: "10px 14px" }}>
+          <div>
+            <strong>Offline Snapshot Mode:</strong> Viewing bundled fallback snapshot while FastAPI is unreachable. Click <strong>Retry API</strong> to reconnect to DuckDB.
+          </div>
+        </div>
       )}
 
-      {activePage === "spending" && (
-        <CloudSpendingPage
-          filteredDailySpend={filteredDailySpend}
-          serviceSpend={serviceSpend}
-          accountSpend={accountSpend}
-          providerFilter={providerFilter}
+      {apiLoading && !liveData && !effectiveOffline ? (
+        <LoadingState />
+      ) : apiMode === "error" && !effectiveOffline ? (
+        <ErrorState
+          title={isValidationErr ? "Invalid Filter Parameters" : "FastAPI Connection Error"}
+          message={
+            isValidationErr
+              ? apiError.message
+              : `Could not reach the FastAPI DuckDB backend (${apiError?.message}). Ensure uvicorn is running on port 8000.`
+          }
+          isValidationError={Boolean(isValidationErr)}
+          onRetry={triggerReload}
+          onReset={handleReset}
+          onUseSnapshot={() => setForceOfflineFallback(true)}
         />
-      )}
+      ) : isEmptyResult ? (
+        <EmptyState
+          title="No Billing or Activity Data Found"
+          message={`No records found between ${startDate || "start"} and ${endDate || "end"} for provider=${providerFilter}.`}
+          onReset={handleReset}
+        />
+      ) : (
+        <>
+          {activePage === "overview" && (
+            <OverviewPage
+              filteredDailySpend={filteredSpendSeries}
+              unitEconomicsOverall={unitEconomicsOverall}
+              businessUnitCosts={businessUnitCosts}
+              serviceSpend={serviceSpend}
+              providerSummary={providerSummary}
+              providerFilter={providerFilter}
+              granularity={granularity}
+            />
+          )}
 
-      {activePage === "unit-economics" && (
-        <UnitEconomicsPage
-          filteredUnitEconomics={filteredUnitEconomics}
-          businessUnitCosts={businessUnitCosts}
-        />
-      )}
+          {activePage === "spending" && (
+            <CloudSpendingPage
+              filteredDailySpend={filteredSpendSeries}
+              serviceSpend={serviceSpend}
+              categorySpend={categorySpend}
+              accountSpend={accountSpend}
+              providerFilter={providerFilter}
+              granularity={granularity}
+            />
+          )}
 
-      {activePage === "providers" && (
-        <ProviderAnalysisPage
-          filteredDailySpend={filteredDailySpend}
-          providerSummary={providerSummary}
-          serviceSpend={serviceSpend}
-          resourceDrivers={resourceDrivers}
-          providerFilter={providerFilter}
-        />
+          {activePage === "unit-economics" && (
+            <UnitEconomicsPage
+              filteredUnitEconomics={filteredUnitEconomics}
+              unitEconomicsOverall={unitEconomicsOverall}
+              businessUnitCosts={businessUnitCosts}
+              granularity={granularity}
+            />
+          )}
+
+          {activePage === "providers" && (
+            <ProviderAnalysisPage
+              filteredDailySpend={filteredSpendSeries}
+              providerSummary={providerSummary}
+              serviceSpend={serviceSpend}
+              resourceDrivers={resourceDrivers}
+              providerFilter={providerFilter}
+            />
+          )}
+        </>
       )}
     </DashboardLayout>
   );

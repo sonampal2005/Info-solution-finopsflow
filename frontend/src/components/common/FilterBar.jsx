@@ -1,6 +1,13 @@
 import React from "react";
 import { Filter } from "lucide-react";
 
+const PRESETS = [
+  { label: "Full 14 Days", start: "2026-12-01", end: "2026-12-14" },
+  { label: "Week 1 (Dec 1–7)", start: "2026-12-01", end: "2026-12-07" },
+  { label: "Week 2 (Dec 8–14)", start: "2026-12-08", end: "2026-12-14" },
+  { label: "Dec 10 Spike", start: "2026-12-10", end: "2026-12-10" },
+];
+
 export default function FilterBar({
   provider,
   onProviderChange,
@@ -8,8 +15,12 @@ export default function FilterBar({
   endDate,
   onStartDateChange,
   onEndDateChange,
+  granularity = "daily",
+  onGranularityChange,
+  onPresetSelect,
   onReset,
   showProviderFilter = true,
+  showGranularityToggle = true,
 }) {
   return (
     <div className="filter-bar">
@@ -41,8 +52,6 @@ export default function FilterBar({
             id="start-date"
             type="date"
             className="filter-input"
-            min="2026-12-01"
-            max={endDate}
             value={startDate}
             onChange={(e) => onStartDateChange(e.target.value)}
           />
@@ -54,17 +63,47 @@ export default function FilterBar({
             id="end-date"
             type="date"
             className="filter-input"
-            min={startDate}
-            max="2026-12-14"
             value={endDate}
             onChange={(e) => onEndDateChange(e.target.value)}
           />
         </div>
+
+        {showGranularityToggle && onGranularityChange && (
+          <div className="segmented-toggle" role="group" aria-label="Trend Granularity">
+            <button
+              type="button"
+              className={`segmented-btn ${granularity === "daily" ? "active" : ""}`}
+              onClick={() => onGranularityChange("daily")}
+            >
+              Daily
+            </button>
+            <button
+              type="button"
+              className={`segmented-btn ${granularity === "monthly" ? "active" : ""}`}
+              onClick={() => onGranularityChange("monthly")}
+            >
+              Monthly
+            </button>
+          </div>
+        )}
       </div>
 
-      <button type="button" className="btn-reset" onClick={onReset}>
-        Reset Window
-      </button>
+      <div className="preset-row">
+        {onPresetSelect &&
+          PRESETS.map((p) => (
+            <button
+              key={p.label}
+              type="button"
+              className="preset-pill"
+              onClick={() => onPresetSelect(p.start, p.end)}
+            >
+              {p.label}
+            </button>
+          ))}
+        <button type="button" className="btn-reset" onClick={onReset}>
+          Reset Window
+        </button>
+      </div>
     </div>
   );
 }

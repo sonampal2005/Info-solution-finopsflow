@@ -17,17 +17,19 @@ async function fetchJson(path, signal) {
     let detail = `HTTP ${response.status}`;
     try {
       const errBody = await response.json();
-      detail = errBody?.detail?.message || errBody?.message || detail;
+      detail = errBody?.detail?.message || errBody?.detail || errBody?.message || detail;
     } catch {
       // Ignore non-JSON error payloads
     }
-    throw new Error(detail);
+    const err = new Error(typeof detail === "string" ? detail : JSON.stringify(detail));
+    err.status = response.status;
+    throw err;
   }
   return response.json();
 }
 
 export async function fetchFinOpsAnalytics(
-  { provider, startDate, endDate },
+  { provider, startDate, endDate, granularity = "daily" },
   signal
 ) {
   const costQuery = buildQueryString({
@@ -39,12 +41,12 @@ export async function fetchFinOpsAnalytics(
     start_date: startDate,
     end_date: endDate,
     provider,
-    granularity: "daily",
+    granularity,
   });
   const unitQuery = buildQueryString({
     start_date: startDate,
     end_date: endDate,
-    granularity: "daily",
+    granularity,
   });
 
   const [summary, providers, services, trends, unitEconomics] = await Promise.all([

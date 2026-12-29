@@ -9,6 +9,8 @@ export default function DashboardLayout({
   pageSubtitle,
   apiMode,
   apiLoading,
+  awsSharePct,
+  azureSharePct,
   onRetryApi,
   children,
 }) {
@@ -43,13 +45,19 @@ export default function DashboardLayout({
           <div className="topbar-badges">
             <span
               className={`badge ${
-                apiMode === "live" ? "badge-success" : "badge-warn"
+                apiMode === "live"
+                  ? "badge-success"
+                  : apiMode === "error"
+                  ? "badge-warn"
+                  : "badge-warn"
               }`}
             >
               {apiLoading
-                ? "Syncing DuckDB..."
+                ? "Loading DuckDB..."
                 : apiMode === "live"
                 ? "Live FastAPI + DuckDB"
+                : apiMode === "error"
+                ? "Filter / API Error"
                 : "Offline Snapshot"}
             </span>
             {apiMode !== "live" && onRetryApi && (
@@ -63,8 +71,12 @@ export default function DashboardLayout({
                 <RefreshCw size={12} /> Retry API
               </button>
             )}
-            <span className="badge badge-aws">AWS 69.9%</span>
-            <span className="badge badge-azure">Azure 30.1%</span>
+            {awsSharePct !== null && awsSharePct !== undefined && (
+              <span className="badge badge-aws">AWS {awsSharePct.toFixed(1)}%</span>
+            )}
+            {azureSharePct !== null && azureSharePct !== undefined && (
+              <span className="badge badge-azure">Azure {azureSharePct.toFixed(1)}%</span>
+            )}
             <span className="badge">Currency: INR</span>
           </div>
         </header>
