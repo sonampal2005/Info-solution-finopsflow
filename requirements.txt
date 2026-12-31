@@ -21,3 +21,7 @@ uvicorn==0.56.0
 python-multipart==0.0.34
 pydantic==2.14.4
 python-dotenv==1.2.4
+
+# Machine Learning & Model Persistence
+scikit-learn==1.10.0
+joblib==1.6.0
