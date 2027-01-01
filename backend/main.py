@@ -12,13 +12,14 @@ from fastapi.responses import JSONResponse
 from backend.config import ALLOWED_CORS_ORIGINS
 from backend.db.duckdb_service import AnalyticsDatabaseError
 from backend.routers.analytics import router as analytics_router
+from backend.routers.anomalies import router as anomalies_router
 
 
 app = FastAPI(
     title="FinOpsFlow Analytics API",
     description=(
-        "Cloud Cost Intelligence & Unit Economics REST API backed by DuckDB and "
-        "FOCUS 1.0 dbt analytical marts."
+        "Cloud Cost Intelligence, Unit Economics, and ML Spend Anomaly REST API "
+        "backed by DuckDB, FOCUS 1.0 dbt marts, and Isolation Forest."
     ),
     version="1.0.0",
     docs_url="/docs",
@@ -29,7 +30,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_CORS_ORIGINS,
     allow_credentials=True,
-    allow_methods=["GET"],
+    allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["*"],
 )
 
@@ -55,3 +56,4 @@ def root() -> dict[str, str]:
 
 
 app.include_router(analytics_router)
+app.include_router(anomalies_router)
