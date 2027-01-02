@@ -6,6 +6,7 @@ import OverviewPage from "./pages/OverviewPage";
 import CloudSpendingPage from "./pages/CloudSpendingPage";
 import UnitEconomicsPage from "./pages/UnitEconomicsPage";
 import ProviderAnalysisPage from "./pages/ProviderAnalysisPage";
+import AnomalyDashboardPage from "./pages/AnomalyDashboardPage";
 import {
   ACCOUNT_SPEND,
   BUSINESS_UNIT_COSTS,
@@ -16,7 +17,11 @@ import {
   RESOURCE_DRIVERS,
   SERVICE_SPEND,
 } from "./data/finopsSnapshot";
-import { fetchFinOpsAnalytics } from "./services/finopsApi";
+import {
+  fetchAnomalies,
+  fetchFinOpsAnalytics,
+  triggerAnomalyDetection,
+} from "./services/finopsApi";
 
 const PAGE_META = {
   overview: {
@@ -34,6 +39,10 @@ const PAGE_META = {
   providers: {
     title: "Provider Analysis",
     subtitle: "Currency-aware AWS vs. Azure comparison and resource-level cost drivers",
+  },
+  anomalies: {
+    title: "Spend Anomaly Alerts",
+    subtitle: "Isolation Forest cloud spend anomalies, expected baselines, and alert notifications",
   },
 };
 
@@ -57,9 +66,23 @@ export default function App() {
   const [forceOfflineFallback, setForceOfflineFallback] = useState(false);
   const [reloadToken, setReloadToken] = useState(0);
 
+  const [severityFilter, setSeverityFilter] = useState("ALL");
+  const [alertOnly, setAlertOnly] = useState(false);
+  const [anomalyData, setAnomalyData] = useState(null);
+  const [anomalyLoading, setAnomalyLoading] = useState(true);
+  const [anomalyError, setAnomalyError] = useState(null);
+  const [anomalyReloadToken, setAnomalyReloadToken] = useState(0);
+  const [detectingAnomalies, setDetectingAnomalies] = useState(false);
+  const [lastDetectResult, setLastDetectResult] = useState(null);
+
   const triggerReload = useCallback(() => {
     setForceOfflineFallback(false);
     setReloadToken((n) => n + 1);
+    setAnomalyReloadToken((n) => n + 1);
+  }, []);
+
+  const triggerAnomalyReload = useCallback(() => {
+    setAnomalyReloadToken((n) => n + 1);
   }, []);
 
   useEffect(() => {
@@ -93,6 +116,57 @@ export default function App() {
 
     return () => controller.abort();
   }, [providerFilter, startDate, endDate, granularity, reloadToken]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setAnomalyLoading(true);
+    setAnomalyError(null);
+
+    fetchAnomalies(
+      {
+        provider: providerFilter,
+        startDate,
+        endDate,
+        severity: severityFilter,
+        alertOnly,
+      },
+      controller.signal
+    )
+      .then((payload) => {
+        setAnomalyData(payload);
+        setAnomalyError(null);
+      })
+      .catch((err) => {
+        if (err.name === "AbortError") return;
+        setAnomalyError({
+          message: err.message || "Anomaly API unreachable",
+          status: err.status || 0,
+        });
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setAnomalyLoading(false);
+        }
+      });
+
+    return () => controller.abort();
+  }, [providerFilter, startDate, endDate, severityFilter, alertOnly, anomalyReloadToken]);
+
+  const handleRunAnomalyDetection = useCallback(async () => {
+    setDetectingAnomalies(true);
+    setLastDetectResult(null);
+    try {
+      const result = await triggerAnomalyDetection({ retrain: false, notify: true });
+      setLastDetectResult(result);
+      setAnomalyReloadToken((n) => n + 1);
+    } catch (err) {
+      setLastDetectResult({
+        error: err.message || "Failed to execute anomaly detection scan",
+      });
+    } finally {
+      setDetectingAnomalies(false);
+    }
+  }, []);
 
   const effectiveOffline = apiMode === "error" && forceOfflineFallback;
 
@@ -330,12 +404,22 @@ export default function App() {
 
   const awsRow = providerSummary.find((p) => p.provider === "AWS");
   const azureRow = providerSummary.find((p) => p.provider === "Azure");
+  const activeAlertCount = useMemo(
+    () =>
+      Number(
+        anomalyData?.summary?.currency_totals?.[0]?.alert_triggered_count ??
+          (anomalyData?.list?.anomalies || []).filter((a) => a.alert_triggered).length
+      ),
+    [anomalyData]
+  );
 
   const handleReset = () => {
     setProviderFilter("ALL");
     setStartDate(FINOPS_METADATA.dateRange.start);
     setEndDate(FINOPS_METADATA.dateRange.end);
     setGranularity("daily");
+    setSeverityFilter("ALL");
+    setAlertOnly(false);
     setForceOfflineFallback(false);
   };
 
@@ -360,9 +444,10 @@ export default function App() {
       pageTitle={meta.title}
       pageSubtitle={meta.subtitle}
       apiMode={effectiveOffline ? "offline" : apiMode}
-      apiLoading={apiLoading}
+      apiLoading={activePage === "anomalies" ? anomalyLoading : apiLoading}
       awsSharePct={awsRow?.sharePct}
       azureSharePct={azureRow?.sharePct}
+      alertCount={activeAlertCount}
       onRetryApi={triggerReload}
     >
       <FilterBar
@@ -377,80 +462,102 @@ export default function App() {
         onPresetSelect={handlePreset}
         onReset={handleReset}
         showProviderFilter={activePage !== "unit-economics"}
-        showGranularityToggle={activePage !== "providers"}
+        showGranularityToggle={activePage !== "providers" && activePage !== "anomalies"}
       />
 
-      {effectiveOffline && (
-        <div className="callout-banner callout-info" style={{ padding: "10px 14px" }}>
-          <div>
-            <strong>Offline Snapshot Mode:</strong> Viewing bundled fallback snapshot while FastAPI is unreachable. Click <strong>Retry API</strong> to reconnect to DuckDB.
-          </div>
-        </div>
-      )}
-
-      {apiLoading && !liveData && !effectiveOffline ? (
-        <LoadingState />
-      ) : apiMode === "error" && !effectiveOffline ? (
-        <ErrorState
-          title={isValidationErr ? "Invalid Filter Parameters" : "FastAPI Connection Error"}
-          message={
-            isValidationErr
-              ? apiError.message
-              : `Could not reach the FastAPI DuckDB backend (${apiError?.message}). Ensure uvicorn is running on port 8000.`
-          }
-          isValidationError={Boolean(isValidationErr)}
-          onRetry={triggerReload}
-          onReset={handleReset}
-          onUseSnapshot={() => setForceOfflineFallback(true)}
-        />
-      ) : isEmptyResult ? (
-        <EmptyState
-          title="No Billing or Activity Data Found"
-          message={`No records found between ${startDate || "start"} and ${endDate || "end"} for provider=${providerFilter}.`}
-          onReset={handleReset}
+      {activePage === "anomalies" ? (
+        <AnomalyDashboardPage
+          anomalyData={anomalyData}
+          loading={anomalyLoading}
+          error={anomalyError}
+          detecting={detectingAnomalies}
+          lastDetectResult={lastDetectResult}
+          severityFilter={severityFilter}
+          onSeverityChange={setSeverityFilter}
+          alertOnly={alertOnly}
+          onAlertOnlyChange={setAlertOnly}
+          onRunDetection={handleRunAnomalyDetection}
+          onRetry={triggerAnomalyReload}
+          onResetFilters={handleReset}
+          startDate={startDate}
+          endDate={endDate}
+          providerFilter={providerFilter}
         />
       ) : (
         <>
-          {activePage === "overview" && (
-            <OverviewPage
-              filteredDailySpend={filteredSpendSeries}
-              unitEconomicsOverall={unitEconomicsOverall}
-              businessUnitCosts={businessUnitCosts}
-              serviceSpend={serviceSpend}
-              providerSummary={providerSummary}
-              providerFilter={providerFilter}
-              granularity={granularity}
-            />
+          {effectiveOffline && (
+            <div className="callout-banner callout-info" style={{ padding: "10px 14px" }}>
+              <div>
+                <strong>Offline Snapshot Mode:</strong> Viewing bundled fallback snapshot while FastAPI is unreachable. Click <strong>Retry API</strong> to reconnect to DuckDB.
+              </div>
+            </div>
           )}
 
-          {activePage === "spending" && (
-            <CloudSpendingPage
-              filteredDailySpend={filteredSpendSeries}
-              serviceSpend={serviceSpend}
-              categorySpend={categorySpend}
-              accountSpend={accountSpend}
-              providerFilter={providerFilter}
-              granularity={granularity}
+          {apiLoading && !liveData && !effectiveOffline ? (
+            <LoadingState />
+          ) : apiMode === "error" && !effectiveOffline ? (
+            <ErrorState
+              title={isValidationErr ? "Invalid Filter Parameters" : "FastAPI Connection Error"}
+              message={
+                isValidationErr
+                  ? apiError.message
+                  : `Could not reach the FastAPI DuckDB backend (${apiError?.message}). Ensure uvicorn is running on port 8000.`
+              }
+              isValidationError={Boolean(isValidationErr)}
+              onRetry={triggerReload}
+              onReset={handleReset}
+              onUseSnapshot={() => setForceOfflineFallback(true)}
             />
-          )}
+          ) : isEmptyResult ? (
+            <EmptyState
+              title="No Billing or Activity Data Found"
+              message={`No records found between ${startDate || "start"} and ${endDate || "end"} for provider=${providerFilter}.`}
+              onReset={handleReset}
+            />
+          ) : (
+            <>
+              {activePage === "overview" && (
+                <OverviewPage
+                  filteredDailySpend={filteredSpendSeries}
+                  unitEconomicsOverall={unitEconomicsOverall}
+                  businessUnitCosts={businessUnitCosts}
+                  serviceSpend={serviceSpend}
+                  providerSummary={providerSummary}
+                  providerFilter={providerFilter}
+                  granularity={granularity}
+                />
+              )}
 
-          {activePage === "unit-economics" && (
-            <UnitEconomicsPage
-              filteredUnitEconomics={filteredUnitEconomics}
-              unitEconomicsOverall={unitEconomicsOverall}
-              businessUnitCosts={businessUnitCosts}
-              granularity={granularity}
-            />
-          )}
+              {activePage === "spending" && (
+                <CloudSpendingPage
+                  filteredDailySpend={filteredSpendSeries}
+                  serviceSpend={serviceSpend}
+                  categorySpend={categorySpend}
+                  accountSpend={accountSpend}
+                  providerFilter={providerFilter}
+                  granularity={granularity}
+                />
+              )}
 
-          {activePage === "providers" && (
-            <ProviderAnalysisPage
-              filteredDailySpend={filteredSpendSeries}
-              providerSummary={providerSummary}
-              serviceSpend={serviceSpend}
-              resourceDrivers={resourceDrivers}
-              providerFilter={providerFilter}
-            />
+              {activePage === "unit-economics" && (
+                <UnitEconomicsPage
+                  filteredUnitEconomics={filteredUnitEconomics}
+                  unitEconomicsOverall={unitEconomicsOverall}
+                  businessUnitCosts={businessUnitCosts}
+                  granularity={granularity}
+                />
+              )}
+
+              {activePage === "providers" && (
+                <ProviderAnalysisPage
+                  filteredDailySpend={filteredSpendSeries}
+                  providerSummary={providerSummary}
+                  serviceSpend={serviceSpend}
+                  resourceDrivers={resourceDrivers}
+                  providerFilter={providerFilter}
+                />
+              )}
+            </>
           )}
         </>
       )}

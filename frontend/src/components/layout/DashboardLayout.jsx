@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Menu, RefreshCw } from "lucide-react";
+import { AlertTriangle, Menu, RefreshCw } from "lucide-react";
 import Sidebar from "./Sidebar";
 
 export default function DashboardLayout({
@@ -11,6 +11,7 @@ export default function DashboardLayout({
   apiLoading,
   awsSharePct,
   azureSharePct,
+  alertCount = 0,
   onRetryApi,
   children,
 }) {
@@ -23,6 +24,7 @@ export default function DashboardLayout({
         onNavigate={onNavigate}
         isOpen={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
+        alertCount={alertCount}
       />
 
       <div className="main-area">
@@ -69,6 +71,17 @@ export default function DashboardLayout({
                 style={{ display: "inline-flex", alignItems: "center", gap: "5px" }}
               >
                 <RefreshCw size={12} /> Retry API
+              </button>
+            )}
+            {alertCount > 0 && (
+              <button
+                type="button"
+                className="badge badge-critical"
+                onClick={() => onNavigate("anomalies")}
+                style={{ cursor: "pointer" }}
+                title="View active cloud spend alerts"
+              >
+                <AlertTriangle size={12} /> {alertCount} Active Alert{alertCount > 1 ? "s" : ""}
               </button>
             )}
             {awsSharePct !== null && awsSharePct !== undefined && (

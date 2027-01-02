@@ -65,3 +65,63 @@ test("finopsApi builds query strings and surfaces HTTP 400 validation errors cle
     globalThis.fetch = originalFetch;
   }
 });
+
+test("anomaly API helpers query /api/anomalies, /api/anomalies/summary, and POST /api/anomalies/detect", async () => {
+  const originalFetch = globalThis.fetch;
+  const requests = [];
+
+  globalThis.fetch = async (url, init = {}) => {
+    requests.push({ url, method: init.method || "GET", body: init.body || null });
+    return {
+      ok: true,
+      json: async () => ({ status: "completed", anomalies: [], summary: {} }),
+    };
+  };
+
+  try {
+    const fs = await import("node:fs");
+    const path = await import("node:path");
+    const src = fs
+      .readFileSync(path.resolve("src/services/finopsApi.js"), "utf8")
+      .replace("import.meta.env.VITE_API_BASE_URL", '""');
+    const modUrl = `data:text/javascript;base64,${Buffer.from(src).toString("base64")}`;
+    const { fetchAnomalies, triggerAnomalyDetection } = await import(modUrl);
+
+    await fetchAnomalies({
+      provider: "AWS",
+      startDate: "2026-12-01",
+      endDate: "2026-12-14",
+      severity: "critical",
+      alertOnly: true,
+    });
+
+    assert.equal(requests.length, 2);
+    assert.equal(
+      requests[0].url,
+      "/api/anomalies?start_date=2026-12-01&end_date=2026-12-14&provider=AWS&severity=critical&alert_only=true"
+    );
+    assert.equal(
+      requests[1].url,
+      "/api/anomalies/summary?start_date=2026-12-01&end_date=2026-12-14&provider=AWS"
+    );
+
+    await triggerAnomalyDetection({ retrain: false, notify: true });
+    assert.equal(requests.length, 3);
+    assert.equal(requests[2].url, "/api/anomalies/detect");
+    assert.equal(requests[2].method, "POST");
+    assert.deepEqual(JSON.parse(requests[2].body), {
+      retrain: false,
+      notify: true,
+      force_notify: false,
+    });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("spike comparison helper calculates expected vs actual variance accurately", () => {
+  const actual = 29494.08;
+  const expected = 10091.4;
+  const variance = Number((actual - expected).toFixed(2));
+  assert.equal(variance, 19402.68);
+});

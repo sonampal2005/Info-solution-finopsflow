@@ -11,8 +11,11 @@ function buildQueryString(params = {}) {
   return encoded ? `?${encoded}` : "";
 }
 
-async function fetchJson(path, signal) {
-  const response = await fetch(`${API_BASE_URL}${path}`, { signal });
+async function fetchJson(path, signal, options = {}) {
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    ...options,
+    signal,
+  });
   if (!response.ok) {
     let detail = `HTTP ${response.status}`;
     try {
@@ -64,4 +67,46 @@ export async function fetchFinOpsAnalytics(
     trends,
     unitEconomics,
   };
+}
+
+export async function fetchAnomalies(
+  { provider, startDate, endDate, severity = "ALL", alertOnly = false } = {},
+  signal
+) {
+  const listQuery = buildQueryString({
+    start_date: startDate,
+    end_date: endDate,
+    provider,
+    severity: severity && severity !== "ALL" ? severity : undefined,
+    alert_only: alertOnly ? "true" : undefined,
+  });
+  const summaryQuery = buildQueryString({
+    start_date: startDate,
+    end_date: endDate,
+    provider,
+  });
+
+  const [list, summary] = await Promise.all([
+    fetchJson(`/api/anomalies${listQuery}`, signal),
+    fetchJson(`/api/anomalies/summary${summaryQuery}`, signal),
+  ]);
+
+  return { list, summary };
+}
+
+export async function triggerAnomalyDetection(
+  { retrain = false, notify = true, forceNotify = false } = {},
+  signal
+) {
+  return fetchJson("/api/anomalies/detect", signal, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      retrain,
+      notify,
+      force_notify: forceNotify,
+    }),
+  });
 }

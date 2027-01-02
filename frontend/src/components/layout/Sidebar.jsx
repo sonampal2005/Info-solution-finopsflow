@@ -5,6 +5,7 @@ import {
   Cloud,
   DollarSign,
   Layers,
+  ShieldAlert,
   ShieldCheck,
 } from "lucide-react";
 
@@ -13,9 +14,16 @@ const NAV_ITEMS = [
   { id: "spending", label: "Cloud Spending", icon: DollarSign },
   { id: "unit-economics", label: "Unit Economics", icon: Activity },
   { id: "providers", label: "Provider Analysis", icon: Cloud },
+  { id: "anomalies", label: "Anomaly Alerts", icon: ShieldAlert },
 ];
 
-export default function Sidebar({ activePage, onNavigate, isOpen, onClose }) {
+export default function Sidebar({
+  activePage,
+  onNavigate,
+  isOpen,
+  onClose,
+  alertCount = 0,
+}) {
   return (
     <>
       <div
@@ -51,6 +59,11 @@ export default function Sidebar({ activePage, onNavigate, isOpen, onClose }) {
               >
                 <Icon size={18} />
                 <span>{item.label}</span>
+                {item.id === "anomalies" && alertCount > 0 && (
+                  <span className="badge-alert-nav" aria-label={`${alertCount} active alerts`}>
+                    {alertCount}
+                  </span>
+                )}
               </button>
             );
           })}
